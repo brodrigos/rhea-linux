@@ -165,6 +165,35 @@ type EncodeOptions struct {
 	RateControl string
 	// Bitrate is the target bitrate in Mbps for cbr/vbr.
 	Bitrate int
+	// Ffmpeg is the ffmpeg binary used to probe version-sensitive option
+	// spellings; empty falls back to PATH.
+	Ffmpeg string
+}
+
+// nvencEncoderID returns the encoder name of an NVENC Base argument list,
+// e.g. "h264_nvenc". It returns an empty string when there is no -c:v.
+func nvencEncoderID(base []string) string {
+	for i, a := range base {
+		if a == "-c:v" && i+1 < len(base) {
+			return base[i+1]
+		}
+	}
+	return ""
+}
+
+// replaceArg swaps the first occurrence of old with replacement in args.
+// It is a no-op when old is absent or equal to replacement.
+func replaceArg(args []string, old, replacement string) []string {
+	if old == replacement {
+		return args
+	}
+	for i, a := range args {
+		if a == old {
+			args[i] = replacement
+			return args
+		}
+	}
+	return args
 }
 
 // BuildArgs builds the full video encoding argument list.
@@ -197,6 +226,7 @@ func BuildArgs(opt EncodeOptions) ([]string, error) {
 				args = append(args, "-global_quality", fmt.Sprintf("%d", qp))
 			} else {
 				args = append(args, strings.Fields("-preset p7 -tune hq -rc constqp -rc-lookahead 20 -spatial_aq 1 -aq-strength 15 -b:v 0")...)
+				args = replaceArg(args, "-spatial_aq", nvencAQFlag(opt.Ffmpeg, nvencEncoderID(e.Base)))
 				args = append(args, "-qp", fmt.Sprintf("%d", qp))
 			}
 		}

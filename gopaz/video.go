@@ -117,7 +117,7 @@ func NewVideoDecoder(ffmpeg, path string, w, h int, startFrame, endFrame int, hw
 		"-i", path,
 		"-vf", filter)
 	if selecting {
-		args = append(args, "-vsync", "0")
+		args = append(args, ffmpegFPSArgs(ffmpeg)...)
 	}
 	args = append(args, "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
 	cmd := exec.Command(ffmpeg, args...)

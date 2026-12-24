@@ -1,0 +1,124 @@
+# Rhea-Linux — Status do port
+
+Última atualização: 2026-12-24 (encoder NVENC default + frame range corrigidos; Rhea/Rhea XL validados em CPU e CUDA)
+
+## Ambiente
+- **Host**: Linux, RTX 3070 Ti 8 GB, driver 620.85.02
+- **Go**: 1.27.5 em `~/.local/go` (`export PATH="$HOME/.local/go/bin:$PATH"`)
+- **Repo**: `/dados/AI/Rhea-Linux` (Gopaz @ 814cd4e, fork adaptado)
+- **Código**: `/dados/AI/Rhea-Linux/gopaz` — build `go build -ldflags="-s -w" .`
+- **Modelos**: `/dados/AI/Rhea-Linux/models` (flat; `GOPAZ_MODEL_DIR`)
+- **ORT**: o binário seleciona a lib por `GOPAZ_ORT_DLL` ou auto-descoberta (`runtime/NVIDIA/CUDA/libonnxruntime.so` neste checkout, inclusive p/ `--provider cpu`; cópia CPU em `gopaz/ort-dll/libonnxruntime.so.1.32.0` como fallback/override). `GOPAZ_ORT_SO` **não** é lido pelo binário — só pelo `TestLinuxORT` (que o converte em `GOPAZ_ORT_DLL`).
+- **Libs CUDA**: `gopaz/runtime/NVIDIA/Compute` (symlinks p/ `runtime/pip-libs/nvidia/*/lib`: cublas, cublasLt, curand, cudart, cudnn 9, nvrtc). **Obrigatório** no `LD_LIBRARY_PATH` p/ CUDA (sem ele: `libcublasLt.so.12: cannot open shared object file`).
+- **ffmpeg do sistema**: `/usr/bin/ffmpeg` (n 9.1) — tem `h264_nvenc`, `hevc_nvenc`, `av1_nvenc`, `libx264`
+- **Python venv** (inspeção ONNX): `/tmp/opencode/venv/bin/python`
+- **Atenção**: `/tmp` é tmpfs (16 GB) — some no reboot. Artefatos de teste em `/tmp/opencode` (lista abaixo); o que precisa ficar deve ir para `/dados/AI/Rhea-Linux`.
+
+## Descobertas-chave
+1. Os `.tz` `rt806-8500` do Model Manager do TVAI são **engines TensorRT** — inúteis aqui.
+2. As variantes **`-ox` (ONNX)** estão na CDN plana `https://veai-models.topazlabs.com/<nome>.tz`:
+   - `rhea-v1-fgnet-fp16-<HxW>-4x-ox.tz` (9 tiles, ~221 MB cada)
+   - `rxl-v1-fgnet-fp16-<HxW>-4x-ox.tz` (Rhea XL)
+3. Tiles (HxW no nome): 256x352, 288x288, 384x480, 384x672, 448x576, 480x384, 576x384, 576x416, 576x672 — casam exatamente com `enhanceTiles` ({W,H} no código).
+4. Grafo ONNX Rhea fp16: opset 16, inputs `lr_prev, lr_curr, lr_next, params[1,6,1,1], hr_prev[1,4H,4W,3]` (elem FLOAT), output `out` dinâmico.
+5. Rhea = 6 params, mesma ordem do Proteus: `preBlur(-1..1), noise, details, halo, blur, compression (0..1)`; JSON order = tensor order. No registry: `deblur` (-1..1), os outros 5 (0..1) — `rheaParams()`.
+6. `keepColor: 1`, `frames: 3`, auto model `prap-v3-fp32-ox` (roda na CPU dentro do mesmo runtime ORT, inclusive com a lib CUDA).
+7. Parâmetros TVAI (`tvai_up=model=rhea-1:...`): UI 0–100 ÷ 100; preblur −100..100 ÷ 100.
+8. Rhea e Rhea XL só têm escala **4x** (Topaz só distribui tiles 4x).
+9. **GPU**: teste passou com ~5,7 GB livres na GPU (baseline ~2,5 GB de apps gráficos: kwin_wayland, plasmashell, Xwayland, opencode-desktop, orca-slicer, WebKitWebProcess; `strata-poly` PID 2621 está rodando mas não aparece em uso de VRAM). `-vram 4` funcionou em 320x240; em 720p com `-vram` auto (limite teórico 6,9 GB p/ tile 672x384) o processo usou pico de ~2,2 GB (total GPU 5037 MiB) e a memória volta ao baseline ao fim. Antes falhava (OOM) com 636 MiB livres.
+10. **Encoder default**: o ffmpeg 9.1 rejeita `-spatial_aq` (underscore) — o nome virou `-spatial-aq` (hífen). **Corrigido** (`ffmpegopts.go`): `BuildArgs` sonda o help do encoder (`-h encoder=X`) e escolhe a grafia por binário; funciona nos dois NVENC do ffmpeg 9.1. Encode NVENC default testado: HEVC Main 1280x960, EXIT 0.
+11. **Frame range quebrado no ffmpeg 9.1**: `--start/--end` → `decoder produced no frames ... ffmpeg: Unrecognized option 'vsync'` (EXIT 1). **Corrigido** (`ffmpegopts.go`): `-fps_mode passthrough` quando o binário aceita, senão `-vsync 0`. Testado: `--start 2 --end 5` → 4 frames, EXIT 0.
+12. `gopaz devices` no Linux mostra `(NVIDIA driver (nvcuda.dll) not found)`: `cudadev_other.go` retorna `nil` e a mensagem em `main.go:342` é fixa do Windows. Só cosmético — a inferência CUDA funciona com `--provider cuda`.
+
+## Alterações no código
+
+### Rodada 2026-12-24 (encoder/frame-range)
+| Arquivo | Mudança |
+|---|---|
+| `ffmpegopts.go` | **Novo**: sonda por binário ffmpeg — grafia `-spatial_aq` vs `-spatial-aq` (via `-h encoder=X`) e `-fps_mode passthrough` vs `-vsync 0`; caches em memória |
+| `encode.go` | `EncodeOptions.Ffmpeg`; `BuildArgs` troca a grafia de `-spatial_aq` conforme o probe; helpers `nvencEncoderID`/`replaceArg` |
+| `video.go` | `NewVideoDecoder` usa `ffmpegFPSArgs(ffmpeg)` em vez de `-vsync 0` fixo |
+| `upscale.go`/`interpolate.go` | Passam `job.Ffmpeg` para `job.Encode` antes de `BuildArgs` |
+
+Validação: `go build` + `go test ./...` verdes; NVENC default → HEVC Main OK; `--start 2 --end 5` → 4 frames OK; Rhea XL CPU 320x240→1280x960 8f ~23 s, PSNR 28.4 dB vs lanczos (params 50) — plausível.
+
+### Rodadas anteriores
+
+| Arquivo | Mudança (rodadas anteriores) |
+|---|---|
+| `model.go` | Registro `rhea` + `rhea-xl` (Scales [4], Temporal 3, CenterIdx 1, KeepColor, AutoFile prap-v3, FilePrefix `rhea-v1-fgnet`/`rxl-v1-fgnet`); `rheaParams()`; `ModelKeys()` + rhea, rhea-xl |
+| `runner.go` | `runEnhance`: branch `HasInput("lr_next")`; `paramVec` tamanho = `len(m.Params)`; `autoParams` clamp por `p.Min/p.Max` |
+| `main.go` | Help: rhea/rhea-xl na lista de enhancement |
+| `model_test.go` | Contador de modelos 7 → 9 |
+| `web/app.js` | i18n: `model.note.rhea/rheaxl` + tooltips (EN/ZH) — UI/CLI são registry-driven, sem outra mudança |
+| `ort-dll/` | Cópia da lib ORT CPU p/ testes |
+
+## Validação
+- [x] `go build` + `go test ./...` verdes (revalidado 2026-12-24: `ok gopaz 0.057s`)
+- [x] `gopaz prepare` extrai `.tz` (zip) → `.onnx` — entrada `rhea-v1-fgnet-fp16-<tile>.onnx` dentro do `.tz`
+- [x] Smoke test ORT (`TestLinuxORT`, add.onnx opset 13, usa `GOPAZ_ORT_SO`): **PASS** (purego → libonnxruntime 1.32)
+- [x] Inferência Rhea CPU: 320x240→1280x960, 8 frames, tile 352x256, ~18 s (FFV1) / ~21 s (h264) — usa o EP CPU da lib em `runtime/NVIDIA/CUDA` via auto-descoberta
+- [x] Modo `-auto` (prap): OK (CPU e CUDA)
+- [x] Rhea + Rhea XL: 9+9 tiles ox baixados e extraídos; ambos listados em `gopaz models`
+- [x] **Rhea em CUDA** (2026-12-24, 320x240→1280x960, 8 frames, tile 352x256, `-vram 4`, EXIT 0):
+  - params 50 (denoise/detail/dehalo/sharpen/fix-compression; deblur 0), FFV1 10-bit 4:4:4: **4 s** (CPU: 18 s)
+  - defaults (sem params), h264-main-sw: **3 s**
+  - `-auto` (prap): **4 s**; PSNR auto vs manual 44,5 dB (difere como esperado)
+  - **PSNR CPU vs CUDA (FFV1 lossless)**: manual **68,2 dB** médio (y 68,2; min 67,7; max 68,5); auto **67,1 dB** (min 66,6). CUDA ≈ CPU (só arredondamento fp16).
+- [x] **Rhea XL em CUDA** (mesmo clipe, tile 352x256, `-vram 4`, EXIT 0):
+  - params 50, FFV1: **5 s** (CPU: 17 s); `-auto`: **3 s** (CPU: 17 s)
+  - **PSNR CPU vs CUDA**: manual **61,4 dB** médio (min 58,9); auto **62,7 dB** (min 60,3); auto vs manual 42,9 dB
+- [x] **Multi-tile CUDA 720p**: clipe sintético 1280x720, 4 frames, 30 fps (`testsrc2`), saída 5120x2880, tile 672x384, `-vram` auto, FFV1, EXIT 0:
+  - Rhea: **13 s**; Rhea XL: **14 s**; pico de VRAM do processo ≈ 2,2 GB (total GPU 5037 MiB); 4 frames cada.
+- [x] Logs de debug (`GOPAZ_DEBUG=1`): `onnxruntime: .../runtime/NVIDIA/CUDA/libonnxruntime.so (cuda)`, `CUDAExecutionProvider` ativo no grafo; apenas avisos informativos de constant folding/Memcpy nodes.
+- [~] **PSNR vs TVAI**: bloqueado neste host — TVAI/Topaz é Windows e não há referência Topaz no workspace. Além disso o protocolo §9 usa 2x, mas Rhea só tem 4x; adaptar para 4x (720p, 30 frames, defaults, `kcolor=1`, FFV1 10-bit 4:4:4 nos dois lados) quando houver a saída de referência do Topaz. Por enquanto, a validação numérica é o PSNR CPU-vs-CUDA acima.
+
+## Artefatos do teste GPU (`/tmp/opencode`, tmpfs — somem no reboot)
+- Entradas: `test-rhea.mp4` (320x240, 8 frames, 30 fps, FFV1, sem áudio), `test-720p.mkv` (1280x720, 4 frames, 30 fps, FFV1 testsrc2; comando em "Comandos úteis")
+- Saídas CUDA: `rhea-cuda.mp4` (h264), `rhea-cuda-ffv1.mkv`, `rhea-cuda-auto.mkv`, `rhea-xl-cuda.mkv`, `rhea-xl-cuda-auto.mkv`, `rhea-720p-cuda.mkv`, `rhea-xl-720p-cuda.mkv`, `rhea-cuda-debug.mp4` (defaults)
+- Saídas CPU (comparação): `rhea-cpu-ffv1.mkv`, `rhea-cpu-auto.mkv`, `rhea-xl-cpu-ffv1.mkv`, `rhea-xl-cpu-auto.mkv`
+- Logs: `rhea-*.log` (inclui `rhea-cuda-debug.log` com providers ORT e `rhea-cuda-deflt.log` com o erro do encoder default)
+- Obs.: o aviso `audio mux failed` é esperado nos clipes de teste (sem faixa de áudio).
+
+## Pendências
+1. ~~**Encoder default (NVENC)**~~: **corrigido** (`ffmpegopts.go`, 2026-12-24) — probe por binário; NVENC default testado (HEVC Main OK).
+2. ~~**Frame ranges (`--start/--end`)**~~: **corrigido** (`ffmpegopts.go` + `video.go`) — `-fps_mode passthrough` com fallback `-vsync 0`; testado, 4 frames.
+3. **PSNR vs TVAI**: obter referência Topaz (Windows) para Rhea/Rhea XL 4x, clipe 720p/30 frames, defaults, `kcolor=1`, FFV1 10-bit 4:4:4, e comparar com CPU e CUDA usando o protocolo adaptado do ARCHITECTURE.md §9.
+4. **Cosmético**: `gopaz devices` no Linux lista CUDA vazio e imprime `nvcuda.dll` (`cudadev_other.go` + `main.go:342`). Opcional: listar via `nvidia-smi`/`/dev/nvidia*` ou ajustar a mensagem.
+5. **Outros modelos**: em `models/` só existem `.onnx` ox de Rhea/Rhea XL + `prap-v3-fp32-ox.onnx` (o `chf` só tem `rt806-8500`, engine TensorRT, inútil aqui). Proteus/Gaia/Nyx/Apollo/Aion não foram testados em CUDA neste host.
+6. **TensorRT**: runtime não montado (`runtime/NVIDIA/TensorRT` não existe); não testado.
+
+## Comandos úteis
+```bash
+cd /dados/AI/Rhea-Linux/gopaz
+export PATH="$HOME/.local/go/bin:$PATH"
+export GOPAZ_MODEL_DIR=/dados/AI/Rhea-Linux/models
+go build -ldflags="-s -w" .
+go test ./...
+# Smoke ORT: GOPAZ_ORT_SO=/dados/AI/Rhea-Linux/gopaz/ort-dll/libonnxruntime.so.1.32.0 go test . -run TestLinuxORT -v
+
+# --- CUDA ---
+# Auto-descoberta acha runtime/NVIDIA/CUDA/libonnxruntime.so; Compute precisa estar no LD_LIBRARY_PATH:
+export LD_LIBRARY_PATH=/dados/AI/Rhea-Linux/gopaz/runtime/NVIDIA/Compute
+./gopaz upscale -i /tmp/opencode/test-rhea.mp4 -o /tmp/opencode/rhea-cuda-ffv1.mkv -model rhea -scale 4 -provider cuda \
+  -vram 4 -denoise 50 -detail 50 -dehalo 50 -sharpen 50 -fix-compression 50 -encoder ffv1-10bit-444
+# Rhea XL: -model rhea-xl ; auto: -auto (remover os params)
+
+# --- CPU ---
+# Sem GOPAZ_ORT_DLL o provider cpu também carrega runtime/NVIDIA/CUDA/libonnxruntime.so (EP CPU funciona).
+# Para forçar a cópia de ort-dll: export GOPAZ_ORT_DLL=/dados/AI/Rhea-Linux/gopaz/ort-dll/libonnxruntime.so.1.32.0
+./gopaz upscale -i /tmp/opencode/test-rhea.mp4 -o /tmp/opencode/rhea-cpu-ffv1.mkv -model rhea -scale 4 -provider cpu \
+  -denoise 50 -detail 50 -dehalo 50 -sharpen 50 -fix-compression 50 -encoder ffv1-10bit-444
+
+# --- Clipe 720p p/ multi-tile ---
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=s=1280x720:r=30 -frames:v 4 -c:v ffv1 /tmp/opencode/test-720p.mkv
+./gopaz upscale -i /tmp/opencode/test-720p.mkv -o /tmp/opencode/rhea-720p-cuda.mkv -model rhea -scale 4 -provider cuda -encoder ffv1-10bit-444
+# Rhea XL 720p: -model rhea-xl -o /tmp/opencode/rhea-xl-720p-cuda.mkv
+
+# --- PSNR CPU vs CUDA ---
+ffmpeg -hide_banner -i /tmp/opencode/rhea-cpu-ffv1.mkv -i /tmp/opencode/rhea-cuda-ffv1.mkv -lavfi psnr -f null -
+
+# Prepare / listagem
+./gopaz prepare -model-dir /dados/AI/Rhea-Linux/models
+./gopaz models
+```

@@ -125,6 +125,7 @@ func RunUpscale(job UpscaleJob) error {
 	if err := ValidateEncoderSize(job.Encode.EncoderID, outW, outH); err != nil {
 		return err
 	}
+	job.Encode.Ffmpeg = job.Ffmpeg
 	encArgs, err := BuildArgs(job.Encode)
 	if err != nil {
 		return err

@@ -17,8 +17,8 @@ func hasTile(tiles [][2]int, w, h int) bool {
 
 // TestModelDefaults checks model ranges, tile tables, and default overlap.
 func TestModelDefaults(t *testing.T) {
-	if len(ModelKeys()) != 7 {
-		t.Fatalf("模型数量 = %d, want 7", len(ModelKeys()))
+	if len(ModelKeys()) != 9 {
+		t.Fatalf("模型数量 = %d, want 9", len(ModelKeys()))
 	}
 	if !hasTile(ModelRegistry()["proteus"].TileHW, 672, 576) {
 		t.Fatalf("proteus 缺少 672x576")

@@ -430,7 +430,11 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 	if sceneThreshold <= 0 {
 		sceneThreshold = DefaultSceneChangeThreshold
 	}
-	r := &Runner{cfg: cfg, sess: sess, tileH: th, tileW: tw, inputs: inputs, outputs: outputs, paramVec: make([]float64, 6), autoSess: autoSess, sceneThreshold: sceneThreshold, overlap: overlap, pool: pool, bottomPool: bpool, workers: nWorkers, trtCached: trtCached}
+	nParams := len(m.Params)
+	if nParams <= 0 {
+		nParams = 6
+	}
+	r := &Runner{cfg: cfg, sess: sess, tileH: th, tileW: tw, inputs: inputs, outputs: outputs, paramVec: make([]float64, nParams), autoSess: autoSess, sceneThreshold: sceneThreshold, overlap: overlap, pool: pool, bottomPool: bpool, workers: nWorkers, trtCached: trtCached}
 	if len(bpool) > 0 {
 		r.bottomOutType = Float
 		if bo, err := bpool[0].Outputs(); err == nil && len(bo) > 0 {
@@ -621,6 +625,11 @@ func (r *Runner) runEnhance(tiles []*Frame, scale, ox, oy int) (*Frame, error) {
 				return nil, err
 			}
 		}
+		if r.HasInput("lr_next") {
+			if err := mk("lr_next", tileAt(center+1)); err != nil {
+				return nil, err
+			}
+		}
 		if r.HasInput("params") {
 			pt, err := r.paramTensor(r.paramVec)
 			if err != nil {
@@ -764,8 +773,13 @@ func (r *Runner) autoParams(prev, curr *Frame) error {
 	if err != nil {
 		return err
 	}
-	for i := 0; i < 6 && i < len(r.paramVec); i++ {
-		r.paramVec[i] = clampFloat(float64(vals[i]), -1, 1)
+	// Clamp each predicted value into the model's declared range for that
+	// parameter slot; the auto model outputs values in [-1, 1] for all six.
+	for i, p := range r.cfg.Model.Params {
+		if i >= len(r.paramVec) || i >= len(vals) {
+			break
+		}
+		r.paramVec[i] = clampFloat(float64(vals[i]), p.Min, p.Max)
 	}
 	return nil
 }
