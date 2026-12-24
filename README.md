@@ -4,6 +4,8 @@ Reverse-engineered local inference for Topaz Video AI in pure Go.
 
 [中文](README_CN.md)
 
+> **Fork notice** — this fork adds **Rhea and Rhea XL** (4x enhancement models) and a **Linux port**: ORT 1.32 discovery via `GOPAZ_ORT_DLL`/`runtime/NVIDIA/...`, NVENC option probing for ffmpeg 8+ (`-spatial-aq`), `-fps_mode passthrough` for ffmpeg 9 frame ranges, and `nvidia-smi` device listing. See [STATUS.md](STATUS.md) for the full port log. Rhea/Rhea XL validated against Topaz Video AI output: **42.4 dB PSNR** mean over 30 frames on a clean native-4x reference. Original work © [zyoung11](https://github.com/zyoung11/Gopaz), MIT licensed; this fork inherits the same license.
+
 <p align="center">
   <img src="images/web-ui.jpg" alt="Gopaz web UI showing an Aion 10x side-by-side comparison" width="100%">
 </p>
@@ -30,6 +32,8 @@ Gopaz runs Topaz Video AI models locally on Windows. The core is pure Go: no cgo
 | Gaia-CG | Enhance | 1x / 2x / 4x | Computer-generated content |
 | Nyx | Enhance | 1x / 2x | Six parameters plus Auto, strong noise and grain removal |
 | Nyx Fast | Enhance | 1x | Faster Nyx variant |
+| Rhea | Enhance | 4x | Temporal (3 frames), six parameters, prap auto, keep-color (fork) |
+| Rhea XL | Enhance | 4x | Larger Rhea variant (fork) |
 | Apollo | Interpolate | 2x–16x | Up to 8 subframes per inference |
 | Aion | Interpolate | 2x–16x | 16 subframes, two-stage inference |
 
@@ -53,6 +57,8 @@ Grab `gopaz.exe` and the packs you need from [Releases](https://github.com/zyoun
 | `nyx-fast.zip` | `models/` | Nyx Fast |
 | `gaia-1.zip` | `models/` | Gaia-CG |
 | `gaia-2.zip` | `models/` | Gaia |
+| `rhea-v1-fgnet-fp16-*-4x-ox.tz` | `models/` | Rhea; 9 tiles from the CDN `veai-models.topazlabs.com` (fork) |
+| `rxl-v1-fgnet-fp16-*-4x-ox.tz` | `models/` | Rhea XL; 9 tiles (fork) |
 | `apollo-1.zip`, `apollo-2.zip` | `models/` | Apollo; both cover all tile sizes |
 | `aion.zip` | `models/` | Aion |
 

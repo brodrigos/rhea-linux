@@ -2,6 +2,19 @@ work/
 cache/
 gopaz/ort-dll/
 gopaz/gopaz.exe
+gopaz/gopaz
+gopaz/runtime/
+models/
+presets/
+psnr/venv/
+psnr/out*
+psnr/tvai*
+psnr/clean-*
+psnr/scan/
+psnr/s2d/
+psnr/t2d/
+psnr/geo-*.png
+psnr/cmp*.png
 *.exe
 *.onnx
 *.tz
@@ -9,5 +22,6 @@ gopaz/gopaz.exe
 *.rgb
 node_modules/
 .DS_Store
+.directory
 portable/
 zip
