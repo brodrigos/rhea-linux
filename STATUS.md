@@ -80,6 +80,18 @@ Validação: `go build` + `go test ./...` verdes; NVENC default → HEVC Main OK
 - Logs: `rhea-*.log` (inclui `rhea-cuda-debug.log` com providers ORT e `rhea-cuda-deflt.log` com o erro do encoder default)
 - Obs.: o aviso `audio mux failed` é esperado nos clipes de teste (sem faixa de áudio).
 
+## Instalação no desktop (`~/Applications/Gopaz`) — fork no ar (2026-12-24)
+
+Release upstream do Gopaz (v0.1.0, `gopaz.bin` 8,1 MB) instalada em `~/Applications/Gopaz/` com launcher `gopaz` (exporta `LD_LIBRARY_PATH=runtime/NVIDIA/*`), `config.json` (estado do web UI, porta 8765), `models/proteus/` e `runtime/NVIDIA/`. Executa via desktop entry `gopaz.desktop` → unidade transient systemd (`app-gopaz@<hash>.service`, criada pelo launcher do Plasma — some ao parar).
+
+**Troca para o fork:**
+- `gopaz.bin` ← binário do fork (`/dados/AI/Rhea-Linux/gopaz`, build `go build -ldflags="-s -w"`, 8,65 MB); upstream preservado em `gopaz.bin.upstream` (rollback = `mv`).
+- Modelos Rhea via **symlinks** em `~/Applications/Gopaz/models/` → `/dados/AI/Rhea-Linux/models/`: 18 ox onnx (rhea + rxl) + `prap-v3-fp32-ox.onnx` + manifests `rhea-1.json`/`rxl-1.json`. `resolveModelDir()` acha `models/` ao lado do executável; `modelPathNamed` busca `models/<dir>/` e `models/` flat — os symlinks planos bastam. `rhea-xl` usa `Dir: "rhea"` (mesmo subdir).
+- `gopaz models` no binário instalado lista **proteus, rhea, rhea-xl** ✅.
+- Smoke test CUDA: 4 frames rhea 4x pelo launcher → 8,5 s; frame 1 vs `clean-mine/f01.png` do run de validação: **51,5 dB, max diff 1 LSB** — mesmo pipeline.
+- `config.json`/`cache/` intocados (fork lê o mesmo formato; campos novos default).
+- Restart: `setsid nohup ~/Applications/Gopaz/gopaz &` (ou pelo menu — recria a unidade transient).
+
 ## Pendências
 1. ~~**Encoder default (NVENC)**~~: **corrigido** (`ffmpegopts.go`, 2026-12-24) — probe por binário; NVENC default testado (HEVC Main OK).
 2. ~~**Frame ranges (`--start/--end`)**~~: **corrigido** (`ffmpegopts.go` + `video.go`) — `-fps_mode passthrough` com fallback `-vsync 0`; testado, 4 frames.
