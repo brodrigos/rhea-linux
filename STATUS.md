@@ -141,7 +141,14 @@ Validação: `go build` + `go test ./...` verdes; NVENC default → HEVC Main OK
 - Logs: `rhea-*.log` (inclui `rhea-cuda-debug.log` com providers ORT e `rhea-cuda-deflt.log` com o erro do encoder default)
 - Obs.: o aviso `audio mux failed` é esperado nos clipes de teste (sem faixa de áudio).
 
-## Instalação no desktop (`~/Applications/Gopaz`) — fork no ar (2026-12-24)
+## Instalação no desktop (`~/Applications/Gopaz`) — AppImage v0.3.0 (2026-12-24)
+
+- `Gopaz.AppImage` (v0.3.0, 181.848.568 bytes, sha256 `c75e7075270380dffa85d697c4de8685fc8e20a4316ca7c8c8d278ed155d7b78`) baixado da release `v0.3.0` do GitHub e instalado em `~/Applications/Gopaz/Gopaz.AppImage` (0755).
+- Launcher `~/Applications/Gopaz/gopaz` agora exporta `GOPAZ_CONFIG=$DIR/config.json`, `GOPAZ_CACHE_DIR=$DIR/cache`, `GOPAZ_MODEL_DIR=$DIR/models` (se existir) e `GOPAZ_RUNTIME_DIR=$DIR/runtime` (se houver `NVIDIA/CUDA/libonnxruntime_providers_cuda.so`) e executa `"$DIR/Gopaz.AppImage" "$@"`. Launcher antigo preservado em `gopaz.launcher.v0.2`; `gopaz.bin`, `gopaz.bin.upstream`, `config.json`, `models/` (symlinks), `runtime/` e `cache/` mantidos.
+- Verificação: `~/Applications/Gopaz/gopaz -v` → `gopaz v0.3.0`; `serve --no-open` pelo launcher com o `config.json` real → `/api/config` `version: v0.3.0`, models `proteus/rhea/rhea-xl`, providers `cpu/cuda`; auto-check contra a API real do GitHub → `state: up-to-date`, `latest: v0.3.0`, `canSelfUpdate: true`. Processo antigo headless (PID 12246) encerrado antes da troca.
+- A partir desta versão o próprio AppImage baixa e substitui `Gopaz.AppImage` quando uma release `vX.Y.Z` mais nova com asset `Gopaz-v*-x86_64.AppImage` for publicada; reiniciar pelo botão do topo para aplicar.
+
+## Instalação anterior (`~/Applications/Gopaz`) — fork no ar (2026-12-24)
 
 Release upstream do Gopaz (v0.1.0, `gopaz.bin` 8,1 MB) instalada em `~/Applications/Gopaz/` com launcher `gopaz` (exporta `LD_LIBRARY_PATH=runtime/NVIDIA/*`), `config.json` (estado do web UI, porta 8765), `models/proteus/` e `runtime/NVIDIA/`. Executa via desktop entry `gopaz.desktop` → unidade transient systemd (`app-gopaz@<hash>.service`, criada pelo launcher do Plasma — some ao parar).
 
