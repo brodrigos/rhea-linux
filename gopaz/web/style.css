@@ -230,9 +230,18 @@ input[type="range"]::-moz-range-thumb {
 
 .brand-version {
   margin-left: -4px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--text-3);
+  font: inherit;
   font-size: 10px;
   letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.brand-version:hover {
+  color: var(--text-2);
 }
 
 
@@ -645,6 +654,26 @@ input[type="range"]::-moz-range-thumb {
 
 .ghost:disabled {
   opacity: 0.4;
+}
+
+.update-button {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.update-button.ready {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.update-button.ready:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .icon-button {

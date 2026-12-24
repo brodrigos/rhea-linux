@@ -4,7 +4,7 @@
 
 [English](README.md) | 中文
 
-> **Fork 说明** — 本分支新增 **Rhea / Rhea XL**（可选 **1x / 2x / 4x** 输出与自定义输出分辨率）、**Linux 移植**，以及 **Linux 原生桌面 AppImage**（GTK3 + WebKit2GTK 窗口，无需浏览器）。Rhea / Rhea XL 已与 Topaz Video AI 输出对比验证（原生 4x，30 帧平均 **42.4 dB PSNR**）。详见 [STATUS.md](STATUS.md)。原项目 © [zyoung11](https://github.com/zyoung11/Gopaz)，MIT 许可；本分支沿用同一许可。
+> **Fork 说明** — 本分支新增 **Rhea / Rhea XL**（可选 **1x / 2x / 4x** 输出与自定义输出分辨率）、**Linux 移植**、**Linux 原生桌面 AppImage**（GTK3 + WebKit2GTK 窗口，无需浏览器），以及 **应用内自动更新**（从 GitHub Releases 下载）。Rhea / Rhea XL 已与 Topaz Video AI 输出对比验证（原生 4x，30 帧平均 **42.4 dB PSNR**）。详见 [STATUS.md](STATUS.md)。原项目 © [zyoung11](https://github.com/zyoung11/Gopaz)，MIT 许可；本分支沿用同一许可。
 
 <p align="center">
   <img src="images/web-ui.jpg" alt="Gopaz Web 界面的 Aion 10x 左右对比" width="100%">
@@ -23,6 +23,7 @@ Gopaz 在 Windows 本地运行 Topaz Video AI 模型。核心是纯 Go，无 cgo
 - **编码** — NVIDIA NVENC 和 Intel Quick Sync 的 H.264/H.265，以及软件 H.264、VP9、FFV1；音频支持 copy、AAC、AC3、PCM、Vorbis，慢放音频自动变速。
 - **便携** — 一个可执行文件加可选的运行时和模型包。缺少的后端和模型不会显示在 UI 中，放好对应文件夹后刷新即可。
 - **状态保存** — 模型、每个模型各自的参数、后端、编码器、输出选项和日志面板状态都会从 `config.json` 恢复。
+- **自动更新** — AppImage 版本启动时会检查 GitHub Releases，在后台下载新版本，校验大小和 SHA-256，然后原子替换当前 AppImage。顶栏显示进度和 **重启以更新** 按钮；点击版本号可手动检查。
 
 ## 模型
 
@@ -44,11 +45,11 @@ Gopaz 共实现这 9 个模型，暂不支持 Iris、Theia、Artemis。推理管
 
 ### Linux AppImage（fork）
 
-到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.2.0-x86_64.AppImage`：
+到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.0-x86_64.AppImage`：
 
 ```bash
-chmod +x Gopaz-v0.2.0-x86_64.AppImage
-./Gopaz-v0.2.0-x86_64.AppImage
+chmod +x Gopaz-v0.3.0-x86_64.AppImage
+./Gopaz-v0.3.0-x86_64.AppImage
 ```
 
 它打开原生桌面窗口（GTK3 + WebKit2GTK），不启动浏览器。AppImage 内置 ffmpeg、GStreamer 插件、WebKitGTK 库及辅助进程（打过补丁的 `libwebkit2gtk` 从 `/tmp/.gopaz-webkit-4.1` 加载，该链接指向包内目录）、schema、图标和 CPU 版 ONNX Runtime。需要带有常见基础库的 X11/Wayland 桌面（glibc、libstdc++、X11/Wayland、GL、fontconfig 不打包），并且 **glibc ≥ 2.44**（在 Arch Linux 上构建并测试）。模型不随包分发（Topaz 许可）：放到 `~/.local/share/Gopaz/models`、`~/Applications/Gopaz/models`、`$PWD/models` 或设置 `GOPAZ_MODEL_DIR`。CUDA 可选：位于 `~/.local/share/Gopaz/runtime`、`~/Applications/Gopaz/runtime`、`$PWD/runtime` 或 `GOPAZ_RUNTIME_DIR` 的外部运行时（`NVIDIA/CUDA`、`NVIDIA/Compute`）会被自动检测；否则使用内置 CPU 运行时。
@@ -124,6 +125,12 @@ gopaz serve --port 9000 --no-open
 
 设置、每个模型的参数和日志面板状态保存在 `gopaz.exe` 旁的 `config.json`，下次启动自动恢复；重新选中某个模型时会恢复该模型上次的参数。
 
+### 自动更新
+
+以 AppImage 运行时，Gopaz 会在启动约一秒后检查 `brodrigos/rhea-linux` 的最新 Release，并在保持打开期间每 30 分钟再次检查。如果有更新的正式版本并提供 x86_64 AppImage 资源，它会在后台下载，校验大小、ELF 头和 SHA-256（Release 提供时），然后原子替换 AppImage 文件（先写同目录临时文件再重命名）。当前进程继续运行旧版本，直到点击顶栏的 **重启以更新**；重启后以相同参数启动新版本。点击版本号可立即检查更新。
+
+只有从可写的 AppImage 文件运行时（AppRun 只在 AppImage 运行时挂载了自己的 AppDir 时导出自身路径）才会自动替换。桌面模式和 `serve --no-open` 都会检查；CLI 命令（`gopaz upscale` 等）不会检查。本地更新 API：`GET /api/update`、`POST /api/update/check`、`POST /api/update/install`、`POST /api/update/restart`。Release 需使用纯 `vX.Y.Z` 标签（跳过 draft 和 pre-release），并附带形如 `Gopaz-vX.Y.Z-x86_64.AppImage` 的资源。GitHub API 无需令牌（每次启动、定时或手动检查一次请求，在未认证速率限制内）。设置 `GOPAZ_UPDATE_DISABLE=1` 可关闭自动检查；`GOPAZ_UPDATE_API` 可覆盖 GitHub API 地址供测试使用。
+
 ### 命令行
 
 | 命令 | 用途 |
@@ -192,6 +199,8 @@ Proteus 参数是 `--deblur`、`--denoise`、`--detail`、`--dehalo`、`--sharpe
 | `GOPAZ_CUDNN_ALGO` | cuDNN 卷积算法：`exhaustive`、`heuristic`、`default` |
 | `GOPAZ_DEBUG=1` | 输出诊断日志 |
 | `GOPAZ_PROGRESS=json` | 以 JSON 行输出日志和进度 |
+| `GOPAZ_UPDATE_DISABLE=1` | 关闭启动时的自动更新检查 |
+| `GOPAZ_UPDATE_API` | 覆盖更新检查使用的 GitHub API 地址（测试用） |
 
 TensorRT engine 和 OpenVINO 编译结果缓存在 `cache/tensorrt/` 和 `cache/openvino/`。模型和分块尺寸首次运行可能要几分钟，之后复用缓存；删除 `cache/` 会重新构建。预览视频在 `cache/preview/`，每次启动 Web 界面时清空。
 
@@ -220,6 +229,7 @@ GOPAZ_E2E=1 go test . -run E2E -v
 ## 已知限制
 
 - Linux x86_64 是本分支测试的平台（CLI、CUDA、原生窗口和 AppImage）。AppImage 需要 glibc 2.44 或更新版本以及图形化 X11/Wayland 桌面（X11、Wayland、GL、fontconfig 等基础库来自系统），旧发行版可能无法启动。Windows x64 仍是上游平台。
+- 自动更新仅适用于 AppImage 版本，需要 AppImage 所在目录可写且能访问 GitHub，安装后需重启才能生效。只有 Release 资源带 SHA-256 摘要时才会校验收到的文件。
 - Rhea/Rhea XL 的 1x、2x 输出是对原生 4x 结果的 Lanczos-3 缩放，并非独立模型。
 - 全程 RGB24，尚未实现 10bit 和 YUV 输出
 - Apollo 的 10/12/16 子帧复用和 Topaz 的重复帧边界是近似实现

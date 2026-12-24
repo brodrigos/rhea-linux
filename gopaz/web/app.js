@@ -120,6 +120,20 @@ const I18N = {
     "toast.done": "Processing complete",
     "toast.dropUnsupported": "The browser cannot read dragged file paths. Use Select video.",
     "lang.toggle": "Switch language",
+    "update.check": "Check for updates",
+    "update.available": "Update to {v}",
+    "update.availableNoInstall": "{v} available",
+    "update.availableToast": "Updating to {v}…",
+    "update.downloading": "Updating {v}… {p}%",
+    "update.installing": "Installing update…",
+    "update.retry": "Retry update",
+    "update.restart": "Restart to update",
+    "update.restartTitle": "Gopaz {v} is installed. Restart to use it.",
+    "update.restarting": "Restarting…",
+    "update.installedToast": "Gopaz {v} installed. Restart to apply.",
+    "update.upToDate": "Gopaz is up to date",
+    "update.appImageOnly": "Automatic updates are available in the AppImage build only.",
+    "update.failed": "Update failed",
     "model.note.proteus": "General enhancement · 6 parameters",
     "model.note.rhea": "General enhancement · 3 frames · 6 parameters",
     "model.note.rheaxl": "General enhancement (XL) · 3 frames · 6 parameters",
@@ -265,6 +279,20 @@ const I18N = {
     "toast.done": "处理完成",
     "toast.dropUnsupported": "浏览器无法读取拖入文件的路径，请点击「选择视频」",
     "lang.toggle": "切换语言",
+    "update.check": "检查更新",
+    "update.available": "更新到 {v}",
+    "update.availableNoInstall": "有新版 {v}",
+    "update.availableToast": "正在更新到 {v}…",
+    "update.downloading": "正在更新 {v}… {p}%",
+    "update.installing": "正在安装更新…",
+    "update.retry": "重试更新",
+    "update.restart": "重启以更新",
+    "update.restartTitle": "Gopaz {v} 已安装，重启后生效。",
+    "update.restarting": "正在重启…",
+    "update.installedToast": "Gopaz {v} 已安装，重启后生效。",
+    "update.upToDate": "Gopaz 已是最新版本",
+    "update.appImageOnly": "自动更新仅支持 AppImage 版本。",
+    "update.failed": "更新失败",
     "model.note.proteus": "通用增强 · 6 参数",
     "model.note.rhea": "通用增强 · 3 帧 · 6 参数",
     "model.note.rheaxl": "通用增强 (XL) · 3 帧 · 6 参数",
@@ -394,6 +422,9 @@ const state = {
   draggingDivider: false,
   divider: 50,
   tooltipTarget: null,
+  update: null,
+  updateBusy: false,
+  updateRestarting: false,
 };
 
 function currentModel() {
@@ -444,6 +475,8 @@ function applyI18n() {
   });
   $("#languageButton").textContent = lang === "zh" ? "EN" : "中文";
   $("#languageButton").title = t("lang.toggle");
+  $("#brandVersion").title = t("update.check");
+  if (state.update) renderUpdate(state.update);
   $("#logButton").textContent = $("#logWrap").hidden ? t("log.show") : t("log.hide");
   $("#startButton").textContent = state.busy ? t("task.processing") : t("task.start");
   updateOutputLabel();
@@ -496,6 +529,138 @@ function toast(msg, isError = false) {
   toastTimer = setTimeout(() => {
     el.hidden = true;
   }, 4500);
+}
+
+function updateText(key, vars = {}) {
+  let text = t(key);
+  for (const [k, v] of Object.entries(vars)) text = text.replace(`{${k}}`, String(v));
+  return text;
+}
+
+function renderUpdate(status) {
+  state.update = status || null;
+  const btn = $("#updateButton");
+  if (!btn) return;
+  const info = status || {};
+  const version = info.latest || "";
+  const st = info.state || "";
+  let label = "";
+  let title = "";
+  let ready = false;
+  let disabled = false;
+  if (state.updateRestarting || st === "restarting") {
+    label = t("update.restarting");
+    disabled = true;
+    ready = true;
+  } else if (info.restartRequired) {
+    label = t("update.restart");
+    title = updateText("update.restartTitle", { v: version });
+    ready = true;
+  } else if (st === "downloading") {
+    label = updateText("update.downloading", { v: version, p: info.progress || 0 });
+    disabled = true;
+  } else if (st === "installing") {
+    label = t("update.installing");
+    disabled = true;
+  } else if (info.available) {
+    if (info.canSelfUpdate) {
+      label = st === "error" ? t("update.retry") : updateText("update.available", { v: version });
+      if (st === "error" && info.error) title = info.error;
+    } else {
+      label = updateText("update.availableNoInstall", { v: version });
+      title = t("update.appImageOnly");
+    }
+  }
+  btn.hidden = !label;
+  btn.disabled = disabled;
+  btn.textContent = label;
+  btn.title = title;
+  btn.classList.toggle("ready", ready);
+}
+
+async function refreshUpdate() {
+  try {
+    const prev = state.update;
+    const status = await fetchJSON("/api/update");
+    renderUpdate(status);
+    if (status && status.restartRequired && !state.updateRestarting && !(prev && prev.restartRequired)) {
+      toast(updateText("update.installedToast", { v: status.latest || "" }));
+    }
+  } catch {
+    // The server may be restarting or shutting down.
+  }
+}
+
+function startUpdatePolling() {
+  refreshUpdate();
+  setInterval(() => {
+    if (document.hidden) return;
+    refreshUpdate();
+  }, 2500);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshUpdate();
+  });
+}
+
+async function checkForUpdates() {
+  if (state.updateBusy) return;
+  state.updateBusy = true;
+  try {
+    const status = await postJSON("/api/update/check", {});
+    renderUpdate(status);
+    if (status.state === "checking") return;
+    if (status.state === "error" && !status.available) {
+      toast(status.error || t("update.failed"), true);
+    } else if (status.available && status.restartRequired) {
+      toast(updateText("update.installedToast", { v: status.latest || "" }));
+    } else if (status.available) {
+      if (status.canSelfUpdate) toast(updateText("update.availableToast", { v: status.latest || "" }));
+      else toast(t("update.appImageOnly"), true);
+    } else {
+      toast(t("update.upToDate"));
+    }
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    state.updateBusy = false;
+  }
+}
+
+async function onUpdateButtonClick() {
+  const info = state.update;
+  if (!info) return;
+  if (info.restartRequired || info.state === "restarting") {
+    state.updateRestarting = true;
+    renderUpdate(info);
+    try {
+      await postJSON("/api/update/restart", {});
+    } catch (err) {
+      // If the server is still running, the restart failed; restore the button.
+      try {
+        const status = await fetchJSON("/api/update");
+        state.updateRestarting = false;
+        renderUpdate(status);
+        toast(err.message || t("update.failed"), true);
+      } catch {
+        // The server is exiting to restart; the connection dropped as expected.
+      }
+    }
+    return;
+  }
+  if (!info.canSelfUpdate) {
+    toast(t("update.appImageOnly"), true);
+    return;
+  }
+  try {
+    const status = await postJSON("/api/update/install", {});
+    renderUpdate(status);
+    if (status.state === "error") toast(status.error || t("update.failed"), true);
+    else if (status.available && !status.restartRequired) {
+      toast(updateText("update.availableToast", { v: status.latest || "" }));
+    }
+  } catch (err) {
+    toast(err.message, true);
+  }
 }
 
 function showTooltip(el) {
@@ -1794,6 +1959,8 @@ function bindEvents() {
     applyI18n();
     syncSettingsSoon();
   });
+  $("#brandVersion").addEventListener("click", checkForUpdates);
+  $("#updateButton").addEventListener("click", onUpdateButtonClick);
 
   $("#pickInputButton").addEventListener("click", pickInput);
   $("#stagePickButton").addEventListener("click", pickInput);
@@ -2003,6 +2170,7 @@ async function init() {
   setStatusKey("status.ready");
   resetTaskLabels();
   renderCliHint();
+  startUpdatePolling();
 }
 
 init();

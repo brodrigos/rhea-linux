@@ -4,7 +4,7 @@ Reverse-engineered local inference for Topaz Video AI in pure Go.
 
 [中文](README_CN.md)
 
-> **Fork notice** — this fork adds **Rhea and Rhea XL** with selectable **1x / 2x / 4x** output and custom output resolution, a **Linux port**, and a **native Linux desktop AppImage** (GTK3 + WebKit2GTK window, no browser required): ORT 1.32 discovery via `GOPAZ_ORT_DLL`/`GOPAZ_RUNTIME_DIR`/`runtime/NVIDIA/...`, NVENC option probing for ffmpeg 8+ (`-spatial-aq`), `-fps_mode passthrough` for ffmpeg 9 frame ranges, and `nvidia-smi` device listing. See [STATUS.md](STATUS.md) for the full port log. Rhea/Rhea XL validated against Topaz Video AI output: **42.4 dB PSNR** mean over 30 frames on a clean native-4x reference. Original work © [zyoung11](https://github.com/zyoung11/Gopaz), MIT licensed; this fork inherits the same license.
+> **Fork notice** — this fork adds **Rhea and Rhea XL** with selectable **1x / 2x / 4x** output and custom output resolution, a **Linux port**, a **native Linux desktop AppImage** (GTK3 + WebKit2GTK window, no browser required), and **automatic in-app updates** from GitHub Releases: ORT 1.32 discovery via `GOPAZ_ORT_DLL`/`GOPAZ_RUNTIME_DIR`/`runtime/NVIDIA/...`, NVENC option probing for ffmpeg 8+ (`-spatial-aq`), `-fps_mode passthrough` for ffmpeg 9 frame ranges, and `nvidia-smi` device listing. See [STATUS.md](STATUS.md) for the full port log. Rhea/Rhea XL validated against Topaz Video AI output: **42.4 dB PSNR** mean over 30 frames on a clean native-4x reference. Original work © [zyoung11](https://github.com/zyoung11/Gopaz), MIT licensed; this fork inherits the same license.
 
 <p align="center">
   <img src="images/web-ui.jpg" alt="Gopaz web UI showing an Aion 10x side-by-side comparison" width="100%">
@@ -23,6 +23,7 @@ Gopaz runs Topaz Video AI models locally on Windows. The core is pure Go: no cgo
 - **Encoding** — NVIDIA NVENC and Intel Quick Sync H.264/H.265, plus software H.264, VP9 and FFV1; audio copy, AAC, AC3, PCM or Vorbis. Slow-motion audio is retimed automatically.
 - **Portable** — one executable plus optional runtime and model packs. Missing backends and models are simply hidden from the UI; add the folders and refresh.
 - **Persistence** — model, per-model parameters, backend, encoder, output options and the log panel state are restored from `config.json`.
+- **Automatic updates** — the AppImage build checks GitHub Releases at startup, downloads a newer release in the background, verifies its size and SHA-256 digest and atomically replaces the installed AppImage. The top bar shows progress and a **Restart to update** button; click the version label to check manually.
 
 ## Models
 
@@ -44,11 +45,11 @@ Gopaz implements these nine models. Other Topaz models such as Iris, Theia and A
 
 ### Linux AppImage (fork)
 
-Download `Gopaz-v0.2.0-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
+Download `Gopaz-v0.3.0-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
 
 ```bash
-chmod +x Gopaz-v0.2.0-x86_64.AppImage
-./Gopaz-v0.2.0-x86_64.AppImage
+chmod +x Gopaz-v0.3.0-x86_64.AppImage
+./Gopaz-v0.3.0-x86_64.AppImage
 ```
 
 It opens a native desktop window (GTK3 + WebKit2GTK), not a browser. The AppImage bundles ffmpeg, GStreamer plugins, WebKitGTK libraries and helper processes (the patched `libwebkit2gtk` loads them from `/tmp/.gopaz-webkit-4.1`, a symlink to the bundled directory), schemas, icons and a CPU ONNX Runtime. It requires an X11/Wayland desktop with the usual base libraries (glibc, libstdc++, X11/Wayland, GL, fontconfig are not bundled) and **glibc 2.44 or newer** (built and tested on Arch Linux). Models are not bundled (Topaz license): place them in `~/.local/share/Gopaz/models`, `~/Applications/Gopaz/models`, `$PWD/models` or set `GOPAZ_MODEL_DIR`. CUDA is optional: an external runtime (`NVIDIA/CUDA`, `NVIDIA/Compute`) in `~/.local/share/Gopaz/runtime`, `~/Applications/Gopaz/runtime`, `$PWD/runtime` or `GOPAZ_RUNTIME_DIR` is detected automatically; without one the bundled CPU runtime is used.
@@ -128,6 +129,12 @@ Settings, per-model parameters and the log panel state are saved to `config.json
 
 The Linux desktop build (`-tags desktop`) and the AppImage open a native GTK3/WebKit2GTK window that loads the same local UI server; a browser is not needed. The pure-Go build keeps the browser workflow. `gopaz serve --no-open` starts only the local server and prints its URL (no window and no browser), so you can open that URL in any browser.
 
+### Automatic updates
+
+When running from the AppImage, Gopaz checks the latest release of `brodrigos/rhea-linux` on GitHub about a second after startup and every 30 minutes while it stays open. If a newer published release has an x86_64 AppImage asset, it downloads it in the background, checks the size, ELF header and SHA-256 digest (when the release provides one), and atomically replaces the AppImage file (temporary file next to it, then rename). The app keeps running the current version until you click **Restart to update** in the top bar; the new version then starts with the same arguments. Clicking the version label checks for updates immediately.
+
+Automatic replacement works only when Gopaz runs from a writable AppImage file (the AppRun script exports its own path only when the AppImage runtime mounted it). The `serve --no-open` and desktop modes both perform the check; a CLI command (`gopaz upscale`, etc.) does not. The update API is local: `GET /api/update`, `POST /api/update/check`, `POST /api/update/install`, `POST /api/update/restart`. Releases must use plain `vX.Y.Z` tags (drafts and pre-releases are skipped) and attach an asset named like `Gopaz-vX.Y.Z-x86_64.AppImage`. The GitHub API is queried without a token (one request per startup, periodic check or manual check, within GitHub's unauthenticated rate limit). Set `GOPAZ_UPDATE_DISABLE=1` to disable automatic checks; `GOPAZ_UPDATE_API` overrides the GitHub API base URL for testing.
+
 ### CLI
 
 | Command | Purpose |
@@ -196,6 +203,8 @@ Environment variables:
 | `GOPAZ_CUDNN_ALGO` | cuDNN convolution algorithm: `exhaustive`, `heuristic` or `default` |
 | `GOPAZ_DEBUG=1` | Diagnostic logs |
 | `GOPAZ_PROGRESS=json` | JSON-lines logs and progress |
+| `GOPAZ_UPDATE_DISABLE=1` | Disable the automatic update check at startup |
+| `GOPAZ_UPDATE_API` | Override the GitHub API base URL for update checks (testing) |
 
 TensorRT engines and OpenVINO compiled models are cached under `cache/tensorrt/` and `cache/openvino/`. The first run for a model and tile shape can take minutes; later runs reuse the cache. Delete `cache/` to rebuild. Preview videos live in `cache/preview/` and are cleared when the web UI starts.
 
@@ -224,6 +233,7 @@ GOPAZ_E2E=1 go test . -run E2E -v
 ## Limitations
 
 - Linux x86_64 is the platform tested by this fork (CLI, CUDA, native window and AppImage). The AppImage requires glibc 2.44 or newer and a graphical X11/Wayland desktop (base libraries such as X11, Wayland, GL and fontconfig come from the host); it may not start on older distributions. Windows x64 remains the upstream platform.
+- Automatic updates apply to the AppImage build only, need a writable AppImage folder and network access to GitHub, and require a restart to apply the installed version. Checksums are verified only when the GitHub release asset includes a SHA-256 digest.
 - Rhea/Rhea XL 1x and 2x output is a Lanczos-3 downscale of the native 4x result, not a separate model.
 - The pipeline is RGB24 end to end; 10-bit and YUV output are not implemented.
 - Apollo 10/12/16 subframe reuse and exact Topaz duplicate-frame boundaries are approximations.

@@ -145,22 +145,30 @@ func cmdServe(args []string) error {
 	srv := &http.Server{Handler: newMux(), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	go func() {
-		<-ctx.Done()
+	shutdownServer := func() {
 		cancelActiveJob()
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		srv.Shutdown(shutdown)
+	}
+	go func() {
+		<-ctx.Done()
+		shutdownServer()
 	}()
+
+	if desktop {
+		setAppExitFunc(closeDesktopWindow)
+	} else {
+		setAppExitFunc(func() { go shutdownServer() })
+	}
+	defer setAppExitFunc(nil)
+	startAutoUpdate()
 
 	if desktop {
 		serveErr := make(chan error, 1)
 		go func() { serveErr <- srv.Serve(ln) }()
 		uiErr := showDesktopWindow(localURL)
-		cancelActiveJob()
-		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		srv.Shutdown(shutdown)
-		cancel()
+		shutdownServer()
 		err = <-serveErr
 		if uiErr != nil {
 			return uiErr
@@ -219,6 +227,10 @@ func newMux() http.Handler {
 	mux.HandleFunc("/api/jobs", handleCreateJob)
 	mux.HandleFunc("/api/jobs/", handleJobRoute)
 	mux.HandleFunc("/api/reveal", handleReveal)
+	mux.HandleFunc("/api/update", handleUpdate)
+	mux.HandleFunc("/api/update/check", handleUpdateTrigger)
+	mux.HandleFunc("/api/update/install", handleUpdateTrigger)
+	mux.HandleFunc("/api/update/restart", handleUpdateRestart)
 	mux.Handle("/", webHandler())
 	return mux
 }

@@ -1,6 +1,6 @@
 # Rhea-Linux — Status do port
 
-Última atualização: 2026-12-24 (v0.2.0: Rhea/Rhea XL em 1x/2x/4x + resolução custom, janela desktop nativa GTK/WebKit e AppImage)
+Última atualização: 2026-12-24 (v0.3.0: atualização automática via GitHub Releases no AppImage)
 
 ## Ambiente
 - **Host**: Linux, RTX 3070 Ti 8 GB, driver 620.85.02
@@ -31,6 +31,32 @@
 12. `gopaz devices` no Linux mostra `(NVIDIA driver (nvcuda.dll) not found)`: `cudadev_other.go` retorna `nil` e a mensagem em `main.go:342` é fixa do Windows. Só cosmético — a inferência CUDA funciona com `--provider cuda`.
 
 ## Alterações no código
+
+### Rodada 2026-12-24 (v0.3.0 — atualização automática no AppImage)
+| Arquivo | Mudança |
+|---|---|
+| `update.go` | **Novo**: updater embutido — consulta `GET /repos/brodrigos/rhea-linux/releases?per_page=30` (sem token; timeout 20 s; `GOPAZ_UPDATE_API` para testes), seleciona release publicado (não draft/pre-release) com tag `vX.Y.Z` e asset `*x86_64.AppImage`; baixa em background com progresso, valida tamanho, magic ELF e digest (presente mas inválido/não-sha256 → rejeita), timeout ocioso de 60 s e teto de 1 GiB sem tamanho informado, descarta `.part` com mais de 24 h, grava em `.gopaz-update-*.part` no mesmo diretório e troca com `os.Rename` atômico (`chmod 0755`); estados `idle/checking/up-to-date/available/downloading/installing/ready/restarting/error`; alvo = `GOPAZ_APPIMAGE` (nunca o `APPIMAGE` herdado), arquivo regular em diretório gravável; auto-check ~0,9 s após subir o servidor e a cada 30 min, auto-instalando; `POST /api/update/restart` marca `restarting` sob lock, inicia o AppImage novo destacado (`Setsid`, preservando `os.Args[1:]`; sleep de 1 s via `sh` no modo headless para liberar a porta) e encerra o atual; `GOPAZ_UPDATE_DISABLE=1` desliga o check automático |
+| `update_restart_linux.go` / `update_restart_other.go` | **Novos**: `detachProcess` (`Setsid` no Linux) |
+| `serve.go` | Rotas `/api/update`, `/api/update/check`, `/api/update/install`, `/api/update/restart`; `startAutoUpdate()` no `cmdServe` (só roda com alvo AppImage válido); hook de saída para restart (`closeDesktopWindow` no desktop; shutdown do servidor no headless) |
+| `packaging/AppRun` | Exporta `GOPAZ_APPIMAGE="$APPIMAGE"` somente quando `APPDIR == HERE` e o arquivo existe; senão faz `unset GOPAZ_APPIMAGE` (ignora `APPIMAGE`/`APPDIR` herdados de outro AppImage, ex.: Freebuff) |
+| `desktop_gtk_linux.go` | `gopaz_close_window` (`g_idle_add` → destroy/quit) e `closeDesktopWindow()` para fechar a janela ao reiniciar |
+| `desktop_stub.go` | `closeDesktopWindow()` no-op |
+| `main.go` | `version = "v0.3.0"` |
+| `web/index.html`, `web/app.js`, `web/style.css` | Versão no topo vira botão de checar atualização; botão `#updateButton` no topbar com estados (Update/Updating %/Installing/Restart to update/Retry/vX available), polling `/api/update` a cada 2,5 s, toasts, i18n EN/ZH; reiniciar chama `/api/update/restart` e restaura o botão com toast se o servidor continuar vivo após erro |
+| `update_test.go` | **Novo**: testes de `parseVersion`, seleção de release/asset, fluxo check+download+verify+replace atômico, up-to-date, digest (errado/malformado/unsupported)/tamanho/ELF inválidos, sem alvo, `APPIMAGE` herdado ignorado, restart e handlers |
+| `packaging/build-appimage.sh` | fallback de versão `v0.3.0` |
+| `README.md`, `README_CN.md` | Seção de atualização automática, requisitos/limitações, variáveis `GOPAZ_UPDATE_DISABLE`/`GOPAZ_UPDATE_API`, nomes v0.3.0 |
+
+**AppImage v0.3.0** (`dist/Gopaz-v0.3.0-x86_64.AppImage`, 174 MiB, sha256 `c75e7075270380dffa85d697c4de8685fc8e20a4316ca7c8c8d278ed155d7b78`).
+
+**Validação v0.3.0 (2026-12-24) — pós-auditoria:**
+- [x] `go test -race ./...` verde (inclui `update_test.go`); `CGO_ENABLED=1 go test -tags desktop -run 'TestUpdate|TestParseVersion'` verde; `CGO_ENABLED=1 go build -tags desktop` OK; `node --check gopaz/web/app.js`, `sh -n packaging/AppRun`, `bash -n packaging/build-appimage.sh` OK
+- [x] Regressão do bug crítico da auditoria: binário puro com `APPIMAGE=/tmp/victim.AppImage` herdado (sem `GOPAZ_APPIMAGE`) → auto-check não roda (`state: idle`), check manual → `available: true, canSelfUpdate: false`, vítima intacta
+- [x] Auto-update E2E com API GitHub mock local: AppImage v0.3.0 copiado para `/tmp`, sem chamada manual, baixou asset ELF com digest SHA-256, substituiu o próprio AppImage atomicamente (`chmod 755`), `/api/update` → `state: ready`, `restartRequired: true`, `progress: 100`; `POST /api/update/restart` encerrou o processo antigo e o alvo novo recebeu exatamente os args originais (`serve --no-open --port 18999`)
+- [x] AppImage real de 174 MiB (mock servindo o próprio v0.3.0): auto-update substituiu atomicamente (novo inode, sha256 preservado, 181.848.568 bytes); restart reabriu o servidor na mesma porta com nova PID (`v0.3.0`)
+- [x] GUI AppImage sob Xvfb com API mock: topbar mostra `v0.3.0`, botão `Restart to update` e toast `Gopaz v99.0.0 installed. Restart to apply.`; clique real no botão (xdotool) fechou a janela/processo antigo e iniciou o alvo novo sem args
+- [x] `POST /api/update/check` contra a API real do GitHub (release atual v0.2.0 < v0.3.0): `state: up-to-date`, `available: false`
+- [ ] Não testado: download real de 174 MiB pela rede do GitHub (E2E usou API mock local); espera de 30 min do check periódico; falha de rede/limite de taxa no meio do download; instalação automática fora do AppImage (só mostra `vX available`)
 
 ### Rodada 2026-12-24 (v0.2.0 — escala 1x/2x/4x, resolução, desktop nativo e AppImage)
 | Arquivo | Mudança |

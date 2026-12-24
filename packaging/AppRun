@@ -7,6 +7,15 @@ set -eu
 # but a stale APPDIR inherited from a parent AppImage must not be trusted.
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 
+# The automatic updater may only replace the AppImage that launched this AppRun.
+# Trust APPIMAGE only when APPDIR is this AppDir; ignore a stale value inherited
+# from a parent AppImage (for example when the extracted tree is run directly).
+if [ -n "${APPIMAGE:-}" ] && [ -n "${APPDIR:-}" ] && [ "$APPDIR" = "$HERE" ] && [ -f "$APPIMAGE" ]; then
+  export GOPAZ_APPIMAGE="$APPIMAGE"
+else
+  unset GOPAZ_APPIMAGE
+fi
+
 export PATH="$HERE/usr/bin:$PATH"
 export LD_LIBRARY_PATH="$HERE/usr/lib:$HERE/usr/lib/gopaz${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export XDG_DATA_DIRS="$HERE/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"

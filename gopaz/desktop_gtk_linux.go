@@ -39,6 +39,20 @@ static gboolean gopaz_on_key(GtkWidget *widget, GdkEventKey *event, gpointer dat
 	return FALSE;
 }
 
+static gboolean gopaz_close_idle(gpointer data) {
+	(void)data;
+	if (gopaz_window != NULL) {
+		gtk_widget_destroy(gopaz_window);
+	} else {
+		gtk_main_quit();
+	}
+	return G_SOURCE_REMOVE;
+}
+
+void gopaz_close_window(void) {
+	g_idle_add(gopaz_close_idle, NULL);
+}
+
 int gopaz_run_window(const char *url, const char *icon_path) {
 	int argc = 1;
 	char *argv[] = {"gopaz", NULL};
@@ -188,6 +202,11 @@ func findDesktopIcon() string {
 		}
 	}
 	return ""
+}
+
+// closeDesktopWindow asks the GTK main loop to close the window.
+func closeDesktopWindow() {
+	C.gopaz_close_window()
 }
 
 func pickVideoFile() (string, error)    { return pickDesktopPath(false) }
