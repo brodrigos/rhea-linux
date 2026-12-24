@@ -4,7 +4,7 @@ Reverse-engineered local inference for Topaz Video AI in pure Go.
 
 [中文](README_CN.md)
 
-> **Fork notice** — this fork adds **Rhea and Rhea XL** (4x enhancement models) and a **Linux port**: ORT 1.32 discovery via `GOPAZ_ORT_DLL`/`runtime/NVIDIA/...`, NVENC option probing for ffmpeg 8+ (`-spatial-aq`), `-fps_mode passthrough` for ffmpeg 9 frame ranges, and `nvidia-smi` device listing. See [STATUS.md](STATUS.md) for the full port log. Rhea/Rhea XL validated against Topaz Video AI output: **42.4 dB PSNR** mean over 30 frames on a clean native-4x reference. Original work © [zyoung11](https://github.com/zyoung11/Gopaz), MIT licensed; this fork inherits the same license.
+> **Fork notice** — this fork adds **Rhea and Rhea XL** with selectable **1x / 2x / 4x** output and custom output resolution, a **Linux port**, and a **native Linux desktop AppImage** (GTK3 + WebKit2GTK window, no browser required): ORT 1.32 discovery via `GOPAZ_ORT_DLL`/`GOPAZ_RUNTIME_DIR`/`runtime/NVIDIA/...`, NVENC option probing for ffmpeg 8+ (`-spatial-aq`), `-fps_mode passthrough` for ffmpeg 9 frame ranges, and `nvidia-smi` device listing. See [STATUS.md](STATUS.md) for the full port log. Rhea/Rhea XL validated against Topaz Video AI output: **42.4 dB PSNR** mean over 30 frames on a clean native-4x reference. Original work © [zyoung11](https://github.com/zyoung11/Gopaz), MIT licensed; this fork inherits the same license.
 
 <p align="center">
   <img src="images/web-ui.jpg" alt="Gopaz web UI showing an Aion 10x side-by-side comparison" width="100%">
@@ -15,8 +15,9 @@ Gopaz runs Topaz Video AI models locally on Windows. The core is pure Go: no cgo
 
 ## Features
 
-- **Local web UI** — import a video, preview a short range, compare the original and processed video side by side or with a divider, loop playback, and follow progress, speed, ETA and live logs.
-- **Enhancement** — Proteus and Nyx with six parameters and automatic per-frame parameter prediction; Gaia and Gaia-CG for live action and computer-generated content; Nyx Fast for quick denoise. 1x, 2x and 4x.
+- **Local UI** — on Linux, a native desktop window (GTK3/WebKit2GTK, no browser needed); on all platforms the built-in web UI at `http://127.0.0.1:8765`. Import a video, preview a short range, compare the original and processed video side by side or with a divider, loop playback, and follow progress, speed, ETA and live logs.
+- **Enhancement** — Proteus and Nyx with six parameters and automatic per-frame parameter prediction; Gaia and Gaia-CG for live action and computer-generated content; Nyx Fast for quick denoise; Rhea and Rhea XL for temporal enhancement. 1x, 2x and 4x.
+- **Resolution control** — Rhea and Rhea XL run at their native 4x and offer 1x, 2x or 4x output; every enhancement model accepts a custom output resolution (`--width`/`--height` or the Width/Height fields).
 - **Interpolation** — Apollo and Aion, from 2x to 16x slow motion, with scene-aware windowing and duplicate-frame replacement.
 - **Backends** — CUDA, TensorRT and DirectML on GPU, OpenVINO on GPU or NPU, plus CPU fallback. The inference backend is independent of the video encoder.
 - **Encoding** — NVIDIA NVENC and Intel Quick Sync H.264/H.265, plus software H.264, VP9 and FFV1; audio copy, AAC, AC3, PCM or Vorbis. Slow-motion audio is retimed automatically.
@@ -32,14 +33,27 @@ Gopaz runs Topaz Video AI models locally on Windows. The core is pure Go: no cgo
 | Gaia-CG | Enhance | 1x / 2x / 4x | Computer-generated content |
 | Nyx | Enhance | 1x / 2x | Six parameters plus Auto, strong noise and grain removal |
 | Nyx Fast | Enhance | 1x | Faster Nyx variant |
-| Rhea | Enhance | 4x | Temporal (3 frames), six parameters, prap auto, keep-color (fork) |
-| Rhea XL | Enhance | 4x | Larger Rhea variant (fork) |
+| Rhea | Enhance | 1x / 2x / 4x | Temporal (3 frames), six parameters, prap auto, keep-color; native 4x, Lanczos resize for 1x/2x (fork) |
+| Rhea XL | Enhance | 1x / 2x / 4x | Larger Rhea variant; native 4x, Lanczos resize for 1x/2x (fork) |
 | Apollo | Interpolate | 2x–16x | Up to 8 subframes per inference |
 | Aion | Interpolate | 2x–16x | 16 subframes, two-stage inference |
 
-Gopaz implements these seven models. Other Topaz models such as Iris, Rhea, Theia and Artemis are not yet supported. See [ARCHITECTURE.md](ARCHITECTURE.md) for the inference pipeline.
+Gopaz implements these nine models. Other Topaz models such as Iris, Theia and Artemis are not yet supported. See [ARCHITECTURE.md](ARCHITECTURE.md) for the inference pipeline.
 
 ## Download
+
+### Linux AppImage (fork)
+
+Download `Gopaz-v0.2.0-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
+
+```bash
+chmod +x Gopaz-v0.2.0-x86_64.AppImage
+./Gopaz-v0.2.0-x86_64.AppImage
+```
+
+It opens a native desktop window (GTK3 + WebKit2GTK), not a browser. The AppImage bundles ffmpeg, GStreamer plugins, WebKitGTK libraries and helper processes (the patched `libwebkit2gtk` loads them from `/tmp/.gopaz-webkit-4.1`, a symlink to the bundled directory), schemas, icons and a CPU ONNX Runtime. It requires an X11/Wayland desktop with the usual base libraries (glibc, libstdc++, X11/Wayland, GL, fontconfig are not bundled) and **glibc 2.44 or newer** (built and tested on Arch Linux). Models are not bundled (Topaz license): place them in `~/.local/share/Gopaz/models`, `~/Applications/Gopaz/models`, `$PWD/models` or set `GOPAZ_MODEL_DIR`. CUDA is optional: an external runtime (`NVIDIA/CUDA`, `NVIDIA/Compute`) in `~/.local/share/Gopaz/runtime`, `~/Applications/Gopaz/runtime`, `$PWD/runtime` or `GOPAZ_RUNTIME_DIR` is detected automatically; without one the bundled CPU runtime is used.
+
+### Windows (upstream)
 
 Grab `gopaz.exe` and the packs you need from [Releases](https://github.com/zyoung11/Gopaz/releases/latest). There is no installer; build the portable folder as shown below.
 
@@ -112,6 +126,8 @@ The UI provides native file and folder pickers, per-model settings, encoder and 
 
 Settings, per-model parameters and the log panel state are saved to `config.json` next to `gopaz.exe`. Selecting a model restores its own parameters.
 
+The Linux desktop build (`-tags desktop`) and the AppImage open a native GTK3/WebKit2GTK window that loads the same local UI server; a browser is not needed. The pure-Go build keeps the browser workflow. `gopaz serve --no-open` starts only the local server and prints its URL (no window and no browser), so you can open that URL in any browser.
+
 ### CLI
 
 | Command | Purpose |
@@ -129,8 +145,11 @@ Examples:
 
 ```bash
 gopaz upscale -i input.mp4 -o output.mp4 --model proteus --scale 2 --encoder h264-main-sw
+gopaz upscale -i input.mp4 -o output.mp4 --model rhea --scale 1 --width 1280 --provider cuda
 gopaz interpolate -i input.mp4 -o output.mp4 --model aion --factor 4 --sensitivity 65
 ```
+
+Rhea and Rhea XL accept `--scale 1`, `2` or `4`; they always run at their native 4x and resize the result with Lanczos-3 for 1x and 2x.
 
 Proteus parameters are `--deblur`, `--denoise`, `--detail`, `--dehalo`, `--sharpen` and `--fix-compression`, each ranging from -100 to 100. `--auto` lets the parameter model choose them per frame; manual values are ignored. Interpolation uses `--factor`, `--sensitivity` and `--rdt`.
 
@@ -143,6 +162,8 @@ Common options:
 | `--video-device sw / cuda / qsv` | Video decoder: software, NVDEC or Quick Sync |
 | `--encoder <id>` | Encoder from `gopaz encoders`; auto by default |
 | `--quality`, `--rate-control`, `--bitrate`, `--qp` | Encoding quality and rate control |
+| `--scale 1 / 2 / 4` | Output scale for enhance models (Rhea/Rhea XL: 1x/2x resize the native 4x result) |
+| `--width`, `--height` | Custom output size for `upscale` in pixels; 0 = auto, one side derives the other from the aspect ratio, values must be even |
 | `--start`, `--end` | Process a frame range |
 | `--ffmpeg`, `--ffprobe` | Override tool paths |
 
@@ -168,7 +189,8 @@ Environment variables:
 | Variable | Description |
 |---|---|
 | `GOPAZ_MODEL_DIR` | Model directory |
-| `GOPAZ_ORT_DLL` | Path to `onnxruntime.dll` |
+| `GOPAZ_ORT_DLL` | Path to `onnxruntime.dll` / `libonnxruntime.so` |
+| `GOPAZ_RUNTIME_DIR` | External runtime root with the `NVIDIA/...` layout (used by the AppImage and auto-discovery) |
 | `GOPAZ_CACHE_DIR` | Cache directory; relative paths use the working directory |
 | `GOPAZ_CONFIG` | Override the `config.json` path |
 | `GOPAZ_CUDNN_ALGO` | cuDNN convolution algorithm: `exhaustive`, `heuristic` or `default` |
@@ -180,13 +202,20 @@ TensorRT engines and OpenVINO compiled models are cached under `cache/tensorrt/`
 ## Building from source
 
 ```bash
-git clone https://github.com/zyoung11/Gopaz.git
-cd Gopaz/gopaz
-go build -ldflags="-s -w" .
+git clone https://github.com/brodrigos/rhea-linux.git
+cd rhea-linux/gopaz
+go build -ldflags="-s -w" .                          # pure Go, web UI
 go test ./...
+
+# Linux native window (GTK3 + WebKit2GTK 4.1 development packages, cgo)
+CGO_ENABLED=1 go build -tags desktop -ldflags="-s -w" .
+
+# AppImage (run from the repository root; needs gcc, pkg-config, gtk+-3.0, webkit2gtk-4.1,
+# python3, curl, tar, xz and a host ffmpeg)
+packaging/build-appimage.sh                          # -> dist/Gopaz-<version>-x86_64.AppImage
 ```
 
-The web UI is embedded with `//go:embed`; no Node.js or separate frontend build is needed. Optional end-to-end tests need ffmpeg, model files and ONNX Runtime:
+The web UI is embedded with `//go:embed`; no Node.js or separate frontend build is needed. Without the `desktop` build tag the binary stays pure Go and uses the web UI. Optional end-to-end tests need ffmpeg, model files and ONNX Runtime:
 
 ```bash
 GOPAZ_E2E=1 go test . -run E2E -v
@@ -194,7 +223,8 @@ GOPAZ_E2E=1 go test . -run E2E -v
 
 ## Limitations
 
-- Windows x64 is the tested platform. A community Linux build is not tested by this project.
+- Linux x86_64 is the platform tested by this fork (CLI, CUDA, native window and AppImage). The AppImage requires glibc 2.44 or newer and a graphical X11/Wayland desktop (base libraries such as X11, Wayland, GL and fontconfig come from the host); it may not start on older distributions. Windows x64 remains the upstream platform.
+- Rhea/Rhea XL 1x and 2x output is a Lanczos-3 downscale of the native 4x result, not a separate model.
 - The pipeline is RGB24 end to end; 10-bit and YUV output are not implemented.
 - Apollo 10/12/16 subframe reuse and exact Topaz duplicate-frame boundaries are approximations.
 - TensorRT and DirectML use one session and one worker; OpenVINO supports concurrent runs.

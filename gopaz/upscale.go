@@ -15,16 +15,19 @@ type UpscaleJob struct {
 	ModelDir        string
 	Model           *Model
 	Scale           int
-	Params          map[string]float64
-	Auto            bool
-	GPU             int
-	Threads         int
-	Workers         int
-	VramGB          float64
-	Overlap         int
-	Provider        Provider
-	VideoDevice     string
-	Device          string
+	// Width and Height optionally set the output resolution in pixels;
+	// 0 derives that dimension from Scale and the input aspect ratio.
+	Width, Height int
+	Params        map[string]float64
+	Auto          bool
+	GPU           int
+	Threads       int
+	Workers       int
+	VramGB        float64
+	Overlap       int
+	Provider      Provider
+	VideoDevice   string
+	Device        string
 	// KColor enables Lab color correction when the model uses keepColor.
 	KColor bool
 	// SceneThreshold is the scene change threshold; 0 uses the default 6.5.
@@ -121,7 +124,12 @@ func RunUpscale(job UpscaleJob) error {
 		}
 	}
 
-	outW, outH := fw*job.Scale, fh*job.Scale
+	outW, outH, err := resolveOutputSize(fw, fh, job.Scale, job.Width, job.Height)
+	if err != nil {
+		return err
+	}
+	nativeScale := r.NativeScale()
+	nativeW, nativeH := fw*nativeScale, fh*nativeScale
 	if err := ValidateEncoderSize(job.Encode.EncoderID, outW, outH); err != nil {
 		return err
 	}
@@ -224,7 +232,7 @@ func RunUpscale(job UpscaleJob) error {
 			}
 		}
 		if needTemporal && r.prevHR == nil {
-			r.ResetTemporal(centerFrame.UpscaleBilinear(outW, outH))
+			r.ResetTemporal(centerFrame.UpscaleBilinear(nativeW, nativeH))
 		}
 		rawFrame, err := processFrame(r, window)
 		if err != nil {
@@ -234,8 +242,13 @@ func RunUpscale(job UpscaleJob) error {
 			return err
 		}
 		outFrame := rawFrame
+		if rawFrame.W != outW || rawFrame.H != outH {
+			outFrame = rawFrame.ResizeLanczos(outW, outH)
+		}
 		if job.Model.KeepColor && job.KColor {
-			outFrame = rawFrame.Clone()
+			if outFrame == rawFrame {
+				outFrame = rawFrame.Clone()
+			}
 			ColorTransferLab(centerFrame, outFrame)
 		}
 		writer.Write(outFrame)
@@ -296,7 +309,7 @@ func probeEnhance(r *Runner) error {
 	for i := range tiles {
 		tiles[i] = NewFrame(tw, th)
 	}
-	out, err := r.ProcessTile(tiles, r.cfg.Scale, 0, 0)
+	out, err := r.ProcessTile(tiles, r.NativeScale(), 0, 0)
 	if err != nil {
 		return err
 	}

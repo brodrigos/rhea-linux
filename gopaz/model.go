@@ -44,8 +44,13 @@ type Model struct {
 	Version string
 	Kind    Kind
 	Display string
-	// Scales lists supported upscale factors; empty for interpolation models.
+	// Scales lists supported output scale factors; empty for interpolation models.
 	Scales []int
+	// NativeScale is the scale factor of the model weights when it differs
+	// from the requested output scale; 0 means the model runs at the requested
+	// scale. Rhea weights are 4x only, so 1x and 2x run at 4x and the result is
+	// resized to the requested output size.
+	NativeScale int
 	// TileHW lists available tile sizes as (W, H).
 	TileHW [][2]int
 	// TileHWByScale overrides TileHW for specific scales when model files differ by scale.
@@ -191,10 +196,10 @@ func ModelRegistry() map[string]*Model {
 			Temporal: 2, CenterIdx: 1,
 		},
 		// Rhea is a 3-frame temporal enhancer with keepColor. Topaz ships
-		// only 4x tile files, so scale 4 is the only supported factor.
+		// only 4x tile files: 1x and 2x run the 4x model and resize its output.
 		"rhea": {
 			Key: "rhea", Dir: "rhea", Short: "rhea", Version: "1", Kind: KindEnhance,
-			Display: "Rhea", Scales: []int{4}, TileHW: enhanceTiles,
+			Display: "Rhea", Scales: []int{1, 2, 4}, NativeScale: 4, TileHW: enhanceTiles,
 			Params: rheaParams(), FilePrefix: "rhea-v1-fgnet", FileHasScale: true,
 			AutoFile: "prap-v3-fp32-ox.tz",
 			Temporal: 3, CenterIdx: 1, KeepColor: true,
@@ -203,7 +208,7 @@ func ModelRegistry() map[string]*Model {
 		// larger weights, registered under its own rxl file prefix.
 		"rhea-xl": {
 			Key: "rhea-xl", Dir: "rhea", Short: "rxl", Version: "1", Kind: KindEnhance,
-			Display: "Rhea XL", Scales: []int{4}, TileHW: enhanceTiles,
+			Display: "Rhea XL", Scales: []int{1, 2, 4}, NativeScale: 4, TileHW: enhanceTiles,
 			Params: rheaParams(), FilePrefix: "rxl-v1-fgnet", FileHasScale: true,
 			AutoFile: "prap-v3-fp32-ox.tz",
 			Temporal: 3, CenterIdx: 1, KeepColor: true,
@@ -283,6 +288,15 @@ func (m *Model) Available(modelDir string) bool {
 		}
 	}
 	return false
+}
+
+// NativeScaleFor returns the scale factor of the model weights for a
+// requested output scale.
+func (m *Model) NativeScaleFor(scale int) int {
+	if m.NativeScale > 0 {
+		return m.NativeScale
+	}
+	return scale
 }
 
 // Tiles returns the tile candidates for the given scale.

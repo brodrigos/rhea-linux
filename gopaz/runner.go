@@ -57,8 +57,10 @@ type Runner struct {
 	autoSess       *Session
 	sceneThreshold float64
 	overlap        int
-	// prevHR is the previous frame output at output resolution.
+	// prevHR is the previous frame output at the model's native resolution.
 	prevHR *Frame
+	// modelScale is the scale factor of the loaded model weights.
+	modelScale int
 	// pool holds concurrent sessions. sess is pool[0]; interpolation pairs each
 	// instance with bottomPool[i].
 	pool          []*Session
@@ -119,6 +121,7 @@ func (r *Runner) BatchLimit() int {
 // LoadRunner unpacks and loads the model, then reads its IO metadata.
 func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 	m := cfg.Model
+	nativeScale := m.NativeScaleFor(cfg.Scale)
 	provider, err := normalizeProvider(string(cfg.Provider))
 	if err != nil {
 		return nil, err
@@ -182,7 +185,7 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 	if overlap <= 0 {
 		overlap = m.BlockOverlapOrDefault()
 	}
-	candidates := m.Tiles(cfg.Scale)
+	candidates := m.Tiles(nativeScale)
 	var tw, th int
 	if m.SingleFile != "" {
 		tw, th = chooseAionTile(cfg.FW, cfg.FH, overlap, cfg.DeviceVRAMGB)
@@ -199,7 +202,7 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 		}
 		tw, th = chooseTile(candidates, cfg.FW, cfg.FH, overlap, TilePenalty)
 	}
-	modelPath, err := m.TZPath(cfg.ModelDir, tw, th, cfg.Scale)
+	modelPath, err := m.TZPath(cfg.ModelDir, tw, th, nativeScale)
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +279,7 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 			}
 			so.GPUMemLimit = uint64(autoGB * 1024 * 1024 * 1024)
 		} else if m.Kind == KindEnhance {
-			autoGB := clampFloat(float64(tw*th*cfg.Scale*cfg.Scale)/600000, 4.0, 12.0)
+			autoGB := clampFloat(float64(tw*th*nativeScale*nativeScale)/600000, 4.0, 12.0)
 			so.GPUMemLimit = uint64(autoGB * 1024 * 1024 * 1024)
 		}
 		if gpuID >= 0 {
@@ -434,7 +437,7 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 	if nParams <= 0 {
 		nParams = 6
 	}
-	r := &Runner{cfg: cfg, sess: sess, tileH: th, tileW: tw, inputs: inputs, outputs: outputs, paramVec: make([]float64, nParams), autoSess: autoSess, sceneThreshold: sceneThreshold, overlap: overlap, pool: pool, bottomPool: bpool, workers: nWorkers, trtCached: trtCached}
+	r := &Runner{cfg: cfg, sess: sess, tileH: th, tileW: tw, inputs: inputs, outputs: outputs, paramVec: make([]float64, nParams), autoSess: autoSess, sceneThreshold: sceneThreshold, overlap: overlap, modelScale: nativeScale, pool: pool, bottomPool: bpool, workers: nWorkers, trtCached: trtCached}
 	if len(bpool) > 0 {
 		r.bottomOutType = Float
 		if bo, err := bpool[0].Outputs(); err == nil && len(bo) > 0 {
@@ -450,7 +453,7 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 		r.plan = newInterpPlan(cfg.FW, cfg.FH, tw, th, overlap, r.BatchLimit())
 	}
 	if m.Kind == KindEnhance {
-		r.enhPlan = newEnhancePlan(cfg.FW, cfg.FH, tw, th, cfg.Scale, overlap)
+		r.enhPlan = newEnhancePlan(cfg.FW, cfg.FH, tw, th, nativeScale, overlap)
 	}
 	return r, nil
 }
@@ -534,6 +537,9 @@ func (r *Runner) Close() {
 
 // TileSize returns the tile size in input space.
 func (r *Runner) TileSize() (int, int) { return r.tileH, r.tileW }
+
+// NativeScale returns the scale factor of the loaded model weights.
+func (r *Runner) NativeScale() int { return r.modelScale }
 
 // ProcessTile runs enhancement inference on one input tile and returns the
 // upscaled tile. ox and oy are the tile coordinates on the output canvas.

@@ -132,10 +132,12 @@ func cmdServe(args []string) error {
 	if err := resetPreviewCache(); err != nil {
 		Warnf("could not reset preview cache: %v", err)
 	}
+	localURL := fmt.Sprintf("http://127.0.0.1:%d", ln.Addr().(*net.TCPAddr).Port)
 	url := fmt.Sprintf("http://%s:%d", *host, ln.Addr().(*net.TCPAddr).Port)
 	Infof("Web UI: %s", url)
-	if !*noOpen {
-		if err := openBrowser(fmt.Sprintf("http://127.0.0.1:%d", ln.Addr().(*net.TCPAddr).Port)); err != nil {
+	desktop := !*noOpen && desktopUIAvailable()
+	if !*noOpen && !desktop {
+		if err := openBrowser(localURL); err != nil {
 			Warnf("could not open the browser: %v", err)
 		}
 	}
@@ -150,6 +152,24 @@ func cmdServe(args []string) error {
 		defer cancel()
 		srv.Shutdown(shutdown)
 	}()
+
+	if desktop {
+		serveErr := make(chan error, 1)
+		go func() { serveErr <- srv.Serve(ln) }()
+		uiErr := showDesktopWindow(localURL)
+		cancelActiveJob()
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		srv.Shutdown(shutdown)
+		cancel()
+		err = <-serveErr
+		if uiErr != nil {
+			return uiErr
+		}
+		if errors.Is(err, http.ErrServerClosed) || errors.Is(err, net.ErrClosed) {
+			return nil
+		}
+		return err
+	}
 
 	err = srv.Serve(ln)
 	if errors.Is(err, http.ErrServerClosed) {

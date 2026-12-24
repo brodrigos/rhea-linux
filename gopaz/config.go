@@ -18,6 +18,8 @@ type AppState struct {
 	Mode           string                        `json:"mode"`
 	Model          string                        `json:"model"`
 	Scale          int                           `json:"scale"`
+	Width          int                           `json:"width"`
+	Height         int                           `json:"height"`
 	Factor         int                           `json:"factor"`
 	Params         map[string]float64            `json:"params"`
 	ModelParams    map[string]map[string]float64 `json:"modelParams"`

@@ -28,6 +28,8 @@ type jobRequest struct {
 	Mode           string             `json:"mode"`
 	Model          string             `json:"model"`
 	Scale          int                `json:"scale"`
+	Width          int                `json:"width"`
+	Height         int                `json:"height"`
 	Factor         int                `json:"factor"`
 	Params         map[string]float64 `json:"params"`
 	Encoder        string             `json:"encoder"`
@@ -186,6 +188,14 @@ func resolveOutput(req *jobRequest) (*jobPlan, error) {
 	if mode == "enhance" && !slices.Contains(m.Scales, req.Scale) {
 		return nil, fmt.Errorf("%s does not support %dx", m.Display, req.Scale)
 	}
+	if mode == "enhance" {
+		if req.Width < 0 || req.Height < 0 {
+			return nil, errors.New("output resolution cannot be negative")
+		}
+		if req.Width%2 != 0 || req.Height%2 != 0 {
+			return nil, errors.New("output width and height must be even")
+		}
+	}
 	if mode == "interp" && req.Factor < 2 {
 		return nil, errors.New("slow motion factor must be at least 2")
 	}
@@ -298,6 +308,11 @@ func planJob(req *jobRequest) (*jobPlan, error) {
 		return nil, fmt.Errorf("failed to read video info: %w", err)
 	}
 	plan.Info = info
+	if plan.Mode == "enhance" {
+		if _, _, err := resolveOutputSize(info.Width, info.Height, req.Scale, req.Width, req.Height); err != nil {
+			return nil, err
+		}
+	}
 	plan.Total = estimateTotal(plan.Mode, req, info)
 	dir := filepath.Dir(plan.OutputPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -331,9 +346,9 @@ func planPreview(req *jobRequest) (*jobPlan, error) {
 	req.EndFrame = end
 	req.OutputDir = dir
 	req.OutputName = "preview"
-	outW, outH := info.Width, info.Height
-	if req.Scale > 1 {
-		outW, outH = outW*req.Scale, outH*req.Scale
+	outW, outH, err := resolveOutputSize(info.Width, info.Height, req.Scale, req.Width, req.Height)
+	if err != nil {
+		return nil, err
 	}
 	req.Encoder = choosePreviewEncoder(localTool("ffmpeg"), outW, outH)
 	req.Container = "mp4"
@@ -451,6 +466,12 @@ func buildJobArgs(req *jobRequest, plan *jobPlan) []string {
 	}
 	if plan.Mode == "enhance" {
 		args = append(args, "--scale", itoa(req.Scale))
+		if req.Width > 0 {
+			args = append(args, "--width", itoa(req.Width))
+		}
+		if req.Height > 0 {
+			args = append(args, "--height", itoa(req.Height))
+		}
 		args = append(args, "--kcolor", boolInt(req.KColor))
 		// Boolean flags must use --flag=value: "--auto 0" would set auto=true
 		// and leave "0" as a stray positional argument.

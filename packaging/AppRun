@@ -1,0 +1,74 @@
+#!/bin/sh
+# AppRun for the Gopaz AppImage. It opens a native GTK/WebKitGTK window and
+# never launches an external browser.
+set -eu
+
+# Always resolve from the script location: the AppImage runtime sets APPDIR,
+# but a stale APPDIR inherited from a parent AppImage must not be trusted.
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+
+export PATH="$HERE/usr/bin:$PATH"
+export LD_LIBRARY_PATH="$HERE/usr/lib:$HERE/usr/lib/gopaz${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export XDG_DATA_DIRS="$HERE/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+export GSETTINGS_SCHEMA_DIR="$HERE/usr/share/glib-2.0/schemas"
+export GST_PLUGIN_SYSTEM_PATH="$HERE/usr/lib/gstreamer-1.0"
+export GST_PLUGIN_SCANNER="$HERE/usr/lib/gstreamer-1.0/gst-plugin-scanner"
+export WEBKIT_INJECTED_BUNDLE_PATH="$HERE/usr/lib/webkit2gtk-4.1/injected-bundle"
+
+# libwebkit2gtk is built with /usr/lib/webkit2gtk-4.1 as the helper process
+# directory. The build patches that string to this path, and this symlink makes
+# it resolve to the bundled helpers instead of the host installation.
+WEBKIT_HELPER_DIR="/tmp/.gopaz-webkit-4.1"
+WEBKIT_HELPER_TARGET="$HERE/usr/lib/webkit2gtk-4.1"
+if [ "$(readlink "$WEBKIT_HELPER_DIR" 2>/dev/null || true)" != "$WEBKIT_HELPER_TARGET" ]; then
+  rm -f "$WEBKIT_HELPER_DIR" 2>/dev/null || true
+  ln -s "$WEBKIT_HELPER_TARGET" "$WEBKIT_HELPER_DIR" 2>/dev/null || true
+fi
+if [ "$(readlink "$WEBKIT_HELPER_DIR" 2>/dev/null || true)" != "$WEBKIT_HELPER_TARGET" ]; then
+  echo "Gopaz: error: cannot link $WEBKIT_HELPER_DIR to the bundled WebKit helpers" >&2
+  exit 1
+fi
+export WEBKIT_EXEC_PATH="$WEBKIT_HELPER_DIR"
+
+# The window only loads the local UI server; skip the bubblewrap sandbox so the
+# AppImage also starts on systems without bwrap.
+export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+export GOPAZ_ICON="$HERE/gopaz.png"
+
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/gopaz"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/gopaz"
+export GOPAZ_CONFIG="${GOPAZ_CONFIG:-$CONFIG_DIR/config.json}"
+export GOPAZ_CACHE_DIR="${GOPAZ_CACHE_DIR:-$CACHE_DIR}"
+mkdir -p "$(dirname "$GOPAZ_CONFIG")" "$GOPAZ_CACHE_DIR" 2>/dev/null || true
+
+# Models are not bundled (Topaz license). Look in common external folders.
+if [ -z "${GOPAZ_MODEL_DIR:-}" ]; then
+  for d in "$HERE/models" "$PWD/models" "$HOME/.local/share/Gopaz/models" "$HOME/Applications/Gopaz/models"; do
+    if [ -d "$d" ]; then
+      export GOPAZ_MODEL_DIR="$d"
+      break
+    fi
+  done
+fi
+
+# Prefer an external CUDA runtime (ORT + CUDA/cuDNN libraries). Without one,
+# auto-discovery finds the bundled CPU ONNX Runtime in usr/bin/ort-dll.
+if [ -z "${GOPAZ_ORT_DLL:-}" ] && [ -z "${GOPAZ_RUNTIME_DIR:-}" ]; then
+  for rt in "$HERE/usr/lib/gopaz/runtime" "$PWD/runtime" \
+            "$HOME/.local/share/Gopaz/runtime" "$HOME/Applications/Gopaz/runtime"; do
+    [ -n "$rt" ] || continue
+    if [ -f "$rt/NVIDIA/CUDA/libonnxruntime.so" ] && [ -f "$rt/NVIDIA/CUDA/libonnxruntime_providers_cuda.so" ]; then
+      export GOPAZ_RUNTIME_DIR="$rt"
+      break
+    fi
+  done
+fi
+if [ -n "${GOPAZ_RUNTIME_DIR:-}" ]; then
+  rt_ld="$GOPAZ_RUNTIME_DIR/NVIDIA/Compute:$GOPAZ_RUNTIME_DIR/NVIDIA/CUDA"
+  if [ -d "$GOPAZ_RUNTIME_DIR/NVIDIA/TensorRT" ]; then
+    rt_ld="$rt_ld:$GOPAZ_RUNTIME_DIR/NVIDIA/TensorRT:$GOPAZ_RUNTIME_DIR/NVIDIA/TensorRT/tensorrt_libs"
+  fi
+  export LD_LIBRARY_PATH="$rt_ld:$LD_LIBRARY_PATH"
+fi
+
+exec "$HERE/usr/bin/gopaz" "$@"

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -8,11 +9,64 @@ import (
 
 // TestProviderAvailableOverride checks drop-in provider detection with an explicit ORT.
 func TestProviderAvailableOverride(t *testing.T) {
-	t.Setenv("GOPAZ_ORT_DLL", filepath.Join("some", "onnxruntime.dll"))
-	for _, p := range []Provider{ProviderCUDA, ProviderTensorRT, ProviderDML, ProviderOpenVINO, ProviderCPU} {
+	dir := t.TempDir()
+	ort := filepath.Join(dir, "onnxruntime.dll")
+	if err := os.WriteFile(ort, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOPAZ_ORT_DLL", ort)
+	// A CPU-only ORT build must not offer CUDA or TensorRT.
+	for _, p := range []Provider{ProviderCUDA, ProviderTensorRT} {
+		if ProviderAvailable(p) {
+			t.Fatalf("%s should need providers_cuda beside the ORT library", p)
+		}
+	}
+	for _, p := range []Provider{ProviderCPU, ProviderDML, ProviderOpenVINO} {
 		if !ProviderAvailable(p) {
 			t.Fatalf("%s should be available with GOPAZ_ORT_DLL", p)
 		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "onnxruntime_providers_cuda.dll"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []Provider{ProviderCUDA, ProviderTensorRT, ProviderDML, ProviderOpenVINO, ProviderCPU} {
+		if !ProviderAvailable(p) {
+			t.Fatalf("%s should be available with GOPAZ_ORT_DLL and providers_cuda", p)
+		}
+	}
+}
+
+// TestProviderRuntimeDirEnv checks external runtime roots via GOPAZ_RUNTIME_DIR.
+func TestProviderRuntimeDirEnv(t *testing.T) {
+	t.Setenv("GOPAZ_ORT_DLL", "")
+	t.Chdir(t.TempDir())
+	root := t.TempDir()
+	t.Setenv("GOPAZ_RUNTIME_DIR", root)
+	cudaDir := filepath.Join(root, "NVIDIA", "CUDA")
+	if err := os.MkdirAll(cudaDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ort := filepath.Join(cudaDir, "libonnxruntime.so")
+	if err := os.WriteFile(ort, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !ProviderAvailable(ProviderCPU) {
+		t.Fatal("CPU should be available from GOPAZ_RUNTIME_DIR")
+	}
+	if ProviderAvailable(ProviderCUDA) {
+		t.Fatal("CUDA should need providers_cuda in GOPAZ_RUNTIME_DIR")
+	}
+	if err := os.WriteFile(filepath.Join(cudaDir, "libonnxruntime_providers_cuda.so"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !ProviderAvailable(ProviderCUDA) {
+		t.Fatal("CUDA should be available from GOPAZ_RUNTIME_DIR with providers_cuda")
+	}
+	if ProviderAvailable(ProviderTensorRT) {
+		t.Fatal("TensorRT should need the TensorRT runtime")
+	}
+	if ProviderAvailable(ProviderDML) || ProviderAvailable(ProviderOpenVINO) {
+		t.Fatal("DML and OpenVINO should not be available from a CUDA-only root")
 	}
 }
 

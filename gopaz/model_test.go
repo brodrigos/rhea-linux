@@ -67,6 +67,37 @@ func TestModelTilesByScale(t *testing.T) {
 	}
 }
 
+// TestRheaScales checks Rhea/Rhea XL output scales and native 4x files.
+func TestRheaScales(t *testing.T) {
+	for _, key := range []string{"rhea", "rhea-xl"} {
+		m := ModelRegistry()[key]
+		for _, s := range []int{1, 2, 4} {
+			if !containsInt(m.Scales, s) {
+				t.Fatalf("%s missing scale %d", key, s)
+			}
+			if got := m.NativeScaleFor(s); got != 4 {
+				t.Fatalf("%s native scale for %d = %d, want 4", key, s, got)
+			}
+		}
+		dir := t.TempDir()
+		prefix := "rhea-v1-fgnet"
+		if key == "rhea-xl" {
+			prefix = "rxl-v1-fgnet"
+		}
+		p := filepath.Join(dir, prefix+"-fp16-256x352-4x-ox.tz")
+		if err := os.WriteFile(p, []byte("tz"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		got, err := m.TZPath(dir, 352, 256, m.NativeScaleFor(1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if filepath.Base(got) != filepath.Base(p) {
+			t.Fatalf("%s 1x path = %s, want %s", key, filepath.Base(got), filepath.Base(p))
+		}
+	}
+}
+
 // TestModelNPUFlags checks the OpenVINO NPU capability flags.
 func TestModelNPUFlags(t *testing.T) {
 	if !ModelRegistry()["aion"].NPUUnsupported {

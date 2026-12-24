@@ -60,6 +60,9 @@ const I18N = {
     "settings.end": "End frame",
     "settings.advanced": "Advanced",
     "settings.scale": "Scale",
+    "settings.resolution": "Output resolution",
+    "settings.width": "Width",
+    "settings.height": "Height",
     "settings.params": "Parameters",
     "settings.factor": "Slow motion",
     "settings.sensitivity": "Sensitivity",
@@ -139,7 +142,8 @@ const I18N = {
     "tooltip.param.dehalo": "<p>Increase this if the input video has halo or ringing artifacts around strong edges caused by over-sharpening.</p><p>The value is relative to the amount of haloing in the input video. Values that are too high may cause additional artifacts.</p>",
     "tooltip.param.sharpen": "<p>Additional sharpening of the video. Use this if the input video looks too soft.</p><p>Adjust this based on the softness of the input video. If the input is already sharp, higher values will introduce artifacts.</p>",
     "tooltip.param.fix-compression": "<p>Reduces compression artifacts from codec encoding, such as blockiness or mosquito noise. Higher values are best for low bitrate videos.</p><p>Adjust this based on the amount of compression artifacts in the input. Higher values on a clean video will introduce more artifacts.</p>",
-    "tooltip.param.scale": "<p>Output scale factor. 1x repairs the video without resizing; 2x and 4x upscale it.</p>",
+    "tooltip.param.scale": "<p>Output scale factor. 1x repairs the video without resizing; 2x and 4x upscale it. Rhea runs its 4x model and resizes the result for 1x and 2x.</p>",
+    "tooltip.param.resolution": "<p>Optional output resolution in pixels. Leave both empty to use the scale factor. Set width and/or height; a blank side follows the input aspect ratio. Values must be even.</p>",
     "tooltip.param.factor": "<p>Slow the playback speed of your input video for a slow-mo effect.</p><p>The frame interpolation filter calculates the number of frames from the output FPS and the slow motion factor. For example, 2x FPS and 3x slow motion produce 6x the input frame count.</p>",
     "tooltip.param.sensitivity": "<p>Raise the slider to increase sensitivity for removing duplicate or similar frames.</p><p>A higher setting may remove frames that are not duplicates but look very similar.</p>",
   },
@@ -201,6 +205,9 @@ const I18N = {
     "settings.end": "结束帧",
     "settings.advanced": "高级",
     "settings.scale": "倍率",
+    "settings.resolution": "输出分辨率",
+    "settings.width": "宽度",
+    "settings.height": "高度",
     "settings.params": "参数",
     "settings.factor": "慢放倍数",
     "settings.sensitivity": "灵敏度",
@@ -280,7 +287,8 @@ const I18N = {
     "tooltip.param.dehalo": "<p>当输入视频在强边缘周围因过度锐化出现光晕或振铃伪影时提高该值。</p><p>数值应相对于输入视频的光晕程度。数值过高可能导致额外伪影。</p>",
     "tooltip.param.sharpen": "<p>对视频进行额外锐化。输入视频看起来偏软时使用。</p><p>应根据输入视频的软度调整。如果输入视频已经很锐利，较高数值会引入伪影。</p>",
     "tooltip.param.fix-compression": "<p>减少编码造成的压缩伪影，例如块效应或蚊式噪声。低码率视频适合较高数值。</p><p>应根据输入视频的压缩伪影程度调整。干净视频使用较高数值会引入更多伪影。</p>",
-    "tooltip.param.scale": "<p>输出倍率。1x 只修复不改变尺寸；2x 和 4x 会放大视频。</p>",
+    "tooltip.param.scale": "<p>输出倍率。1x 只修复不改变尺寸；2x 和 4x 会放大视频。Rhea 始终运行 4x 模型，再为 1x 和 2x 缩放输出。</p>",
+    "tooltip.param.resolution": "<p>可选的输出分辨率（像素）。两项留空时按倍率输出。可只填宽度或高度，另一项按输入宽高比计算。数值必须为偶数。</p>",
     "tooltip.param.factor": "<p>降低输入视频的播放速度以获得慢动作效果。</p><p>插帧滤镜会根据输出 FPS 和慢放倍数计算要生成的帧数。例如输出 FPS 为 2 倍、慢放 3 倍时，总帧数为输入的 6 倍。</p>",
     "tooltip.param.sensitivity": "<p>提高滑块可增加对重复帧或相似帧的移除灵敏度。</p><p>数值过高可能移除并非重复但看起来非常相似的帧。</p>",
   },
@@ -364,6 +372,8 @@ const state = {
   customName: false,
   settings: {
     scale: 2,
+    width: 0,
+    height: 0,
     factor: 2,
     sensitivity: 10,
     autoParams: false,
@@ -667,6 +677,46 @@ function selectModel(key, sync = true) {
   updateStartState();
 }
 
+// resolutionGroup builds the optional output width and height fields.
+function resolutionGroup() {
+  const group = document.createElement("div");
+  group.className = "control-group";
+  const label = document.createElement("div");
+  label.className = "control-label";
+  label.textContent = t("settings.resolution");
+  label.dataset.tooltipKey = "tooltip.param.resolution";
+  label.dataset.tooltipTitle = t("settings.resolution");
+  group.append(label);
+  const grid = document.createElement("div");
+  grid.className = "field-grid";
+  for (const key of ["width", "height"]) {
+    const field = document.createElement("label");
+    field.className = "field";
+    const span = document.createElement("span");
+    span.textContent = t(`settings.${key}`);
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.step = "2";
+    input.placeholder = t("settings.auto");
+    input.value = state.settings[key] > 0 ? String(state.settings[key]) : "";
+    const apply = () => {
+      state.settings[key] = Math.max(0, Math.round(Number(input.value) || 0));
+      renderCliHint();
+      syncOutputSoon();
+    };
+    input.addEventListener("input", apply);
+    input.addEventListener("change", () => {
+      apply();
+      input.value = state.settings[key] > 0 ? String(state.settings[key]) : "";
+    });
+    field.append(span, input);
+    grid.append(field);
+  }
+  group.append(grid);
+  return group;
+}
+
 function renderModelSettings() {
   hideTooltip();
   const model = currentModel();
@@ -694,6 +744,7 @@ function renderModelSettings() {
       )
     );
     host.append(group);
+    host.append(resolutionGroup());
 
     if (model.supportsAuto) {
       const autoGroup = document.createElement("div");
@@ -998,6 +1049,8 @@ function renderCliHint() {
   ];
   if (state.mode === "enhance") {
     parts.push(`--scale ${state.settings.scale}`, `--kcolor ${$("#kcolorSelect").value}`);
+    if (state.settings.width > 0) parts.push(`--width ${state.settings.width}`);
+    if (state.settings.height > 0) parts.push(`--height ${state.settings.height}`);
   } else {
     parts.push(`--factor ${state.settings.factor}`, `--sensitivity ${state.settings.sensitivity}`);
   }
@@ -1067,6 +1120,8 @@ function buildRequest() {
     mode: state.mode,
     model: state.model,
     scale: state.settings.scale,
+    width: state.settings.width || 0,
+    height: state.settings.height || 0,
     factor: state.settings.factor,
     params,
     encoder: state.encoder,
@@ -1106,6 +1161,8 @@ function buildSettings() {
     mode: req.mode,
     model: req.model,
     scale: req.scale,
+    width: req.width,
+    height: req.height,
     factor: req.factor,
     params: req.params,
     modelParams: state.settings.modelParams,
@@ -1172,6 +1229,8 @@ function applySettings(app) {
   if (s.rateControl) state.rateControl = s.rateControl;
   if (s.audioCodec) state.audioCodec = s.audioCodec;
   if (s.scale) state.settings.scale = s.scale;
+  state.settings.width = Number(s.width) || 0;
+  state.settings.height = Number(s.height) || 0;
   if (s.factor) state.settings.factor = s.factor;
   if (s.sensitivity !== undefined) state.settings.sensitivity = s.sensitivity;
   state.settings.autoParams = !!s.auto;

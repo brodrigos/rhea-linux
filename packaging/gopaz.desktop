@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Gopaz
+Comment=Local inference for Topaz Video AI models
+Exec=gopaz
+Icon=gopaz
+Terminal=false
+StartupNotify=true
+StartupWMClass=Gopaz
+Categories=AudioVideo;Video;Utility;

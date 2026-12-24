@@ -4,6 +4,8 @@
 
 [English](README.md) | 中文
 
+> **Fork 说明** — 本分支新增 **Rhea / Rhea XL**（可选 **1x / 2x / 4x** 输出与自定义输出分辨率）、**Linux 移植**，以及 **Linux 原生桌面 AppImage**（GTK3 + WebKit2GTK 窗口，无需浏览器）。Rhea / Rhea XL 已与 Topaz Video AI 输出对比验证（原生 4x，30 帧平均 **42.4 dB PSNR**）。详见 [STATUS.md](STATUS.md)。原项目 © [zyoung11](https://github.com/zyoung11/Gopaz)，MIT 许可；本分支沿用同一许可。
+
 <p align="center">
   <img src="images/web-ui.jpg" alt="Gopaz Web 界面的 Aion 10x 左右对比" width="100%">
 </p>
@@ -13,8 +15,9 @@ Gopaz 在 Windows 本地运行 Topaz Video AI 模型。核心是纯 Go，无 cgo
 
 ## 功能
 
-- **本地 Web 界面** — 导入视频、预览当前播放位置的一小段、原画与处理后左右或分割线对比、循环播放，并查看速度、剩余时间和实时日志。
-- **增强** — Proteus 和 Nyx 提供 6 个参数和逐帧自动参数估计；Gaia 和 Gaia-CG 分别面向实拍和 CG 内容；Nyx Fast 用于快速去噪。支持 1x、2x、4x。
+- **本地界面** — Linux 下打开原生桌面窗口（GTK3/WebKit2GTK，无需浏览器），其他平台使用内置 Web 界面（`http://127.0.0.1:8765`）。导入视频、预览当前播放位置的一小段、原画与处理后左右或分割线对比、循环播放，并查看速度、剩余时间和实时日志。
+- **增强** — Proteus 和 Nyx 提供 6 个参数和逐帧自动参数估计；Gaia 和 Gaia-CG 分别面向实拍和 CG 内容；Nyx Fast 用于快速去噪；Rhea 和 Rhea XL 用于时域增强。支持 1x、2x、4x。
+- **分辨率控制** — Rhea / Rhea XL 以原生 4x 推理并可输出 1x、2x 或 4x；所有增强模型都支持自定义输出分辨率（`--width`/`--height` 或界面中的 Width/Height）。
 - **插帧** — Apollo 和 Aion，支持 2x 到 16x 慢放，包含场景切换感知和重复帧替换。
 - **后端** — CUDA、TensorRT、DirectML 使用 GPU，OpenVINO 支持 GPU/NPU，另有 CPU 回退。推理后端和视频编码器互相独立。
 - **编码** — NVIDIA NVENC 和 Intel Quick Sync 的 H.264/H.265，以及软件 H.264、VP9、FFV1；音频支持 copy、AAC、AC3、PCM、Vorbis，慢放音频自动变速。
@@ -30,12 +33,27 @@ Gopaz 在 Windows 本地运行 Topaz Video AI 模型。核心是纯 Go，无 cgo
 | Gaia-CG | 增强 | 1x / 2x / 4x | 适合 CG 内容 |
 | Nyx | 增强 | 1x / 2x | 6 个参数，支持 Auto，强噪声和颗粒去除 |
 | Nyx Fast | 增强 | 1x | Nyx 的快速版本 |
+| Rhea | 增强 | 1x / 2x / 4x | 时域（3 帧），6 参数，prap 自动，keep-color；原生 4x，1x/2x 用 Lanczos 缩放（fork） |
+| Rhea XL | 增强 | 1x / 2x / 4x | 更大的 Rhea 变体；原生 4x，1x/2x 用 Lanczos 缩放（fork） |
 | Apollo | 插帧 | 2x–16x | 每次推理最多 8 个子帧 |
 | Aion | 插帧 | 2x–16x | 16 个子帧，两级推理 |
 
-Gopaz 只实现这 7 个模型，暂不支持 Iris、Rhea、Theia、Artemis。推理管线细节见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+Gopaz 共实现这 9 个模型，暂不支持 Iris、Theia、Artemis。推理管线细节见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 下载
+
+### Linux AppImage（fork）
+
+到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.2.0-x86_64.AppImage`：
+
+```bash
+chmod +x Gopaz-v0.2.0-x86_64.AppImage
+./Gopaz-v0.2.0-x86_64.AppImage
+```
+
+它打开原生桌面窗口（GTK3 + WebKit2GTK），不启动浏览器。AppImage 内置 ffmpeg、GStreamer 插件、WebKitGTK 库及辅助进程（打过补丁的 `libwebkit2gtk` 从 `/tmp/.gopaz-webkit-4.1` 加载，该链接指向包内目录）、schema、图标和 CPU 版 ONNX Runtime。需要带有常见基础库的 X11/Wayland 桌面（glibc、libstdc++、X11/Wayland、GL、fontconfig 不打包），并且 **glibc ≥ 2.44**（在 Arch Linux 上构建并测试）。模型不随包分发（Topaz 许可）：放到 `~/.local/share/Gopaz/models`、`~/Applications/Gopaz/models`、`$PWD/models` 或设置 `GOPAZ_MODEL_DIR`。CUDA 可选：位于 `~/.local/share/Gopaz/runtime`、`~/Applications/Gopaz/runtime`、`$PWD/runtime` 或 `GOPAZ_RUNTIME_DIR` 的外部运行时（`NVIDIA/CUDA`、`NVIDIA/Compute`）会被自动检测；否则使用内置 CPU 运行时。
+
+### Windows（上游）
 
 到 [Releases](https://github.com/zyoung11/Gopaz/releases/latest) 下载 `gopaz.exe` 和需要的资源。没有安装程序，按下面的目录放好即可使用。
 
@@ -123,8 +141,11 @@ gopaz serve --port 9000 --no-open
 
 ```bash
 gopaz upscale -i input.mp4 -o output.mp4 --model proteus --scale 2 --encoder h264-main-sw
+gopaz upscale -i input.mp4 -o output.mp4 --model rhea --scale 1 --width 1280 --provider cuda
 gopaz interpolate -i input.mp4 -o output.mp4 --model aion --factor 4 --sensitivity 65
 ```
+
+Rhea 和 Rhea XL 接受 `--scale 1`、`2` 或 `4`；它们始终以原生 4x 推理，1x/2x 结果用 Lanczos-3 缩放。
 
 Proteus 参数是 `--deblur`、`--denoise`、`--detail`、`--dehalo`、`--sharpen`、`--fix-compression`，范围 -100 到 100；`--auto` 让参数模型逐帧自动选择，手动参数会被忽略。插帧使用 `--factor`、`--sensitivity` 和 `--rdt`。
 
@@ -137,6 +158,8 @@ Proteus 参数是 `--deblur`、`--denoise`、`--detail`、`--dehalo`、`--sharpe
 | `--video-device sw / cuda / qsv` | 视频解码：软件、NVDEC 或 Quick Sync |
 | `--encoder <id>` | `gopaz encoders` 中的编码器，默认自动选择 |
 | `--quality`、`--rate-control`、`--bitrate`、`--qp` | 编码质量和码率控制 |
+| `--scale 1 / 2 / 4` | 增强模型的输出倍率（Rhea/Rhea XL 的 1x/2x 由原生 4x 缩放） |
+| `--width`、`--height` | `upscale` 的自定义输出像素尺寸；0 = 自动，只填一边时按宽高比推算另一边，数值必须为偶数 |
 | `--start`、`--end` | 只处理指定帧范围 |
 | `--ffmpeg`、`--ffprobe` | 指定工具路径 |
 
@@ -162,7 +185,8 @@ Proteus 参数是 `--deblur`、`--denoise`、`--detail`、`--dehalo`、`--sharpe
 | 变量 | 说明 |
 |---|---|
 | `GOPAZ_MODEL_DIR` | 模型目录 |
-| `GOPAZ_ORT_DLL` | `onnxruntime.dll` 路径 |
+| `GOPAZ_ORT_DLL` | `onnxruntime.dll` / `libonnxruntime.so` 路径 |
+| `GOPAZ_RUNTIME_DIR` | 外部运行时根目录（`NVIDIA/...` 布局，AppImage 与自动检测使用） |
 | `GOPAZ_CACHE_DIR` | 缓存目录；相对路径相对于当前工作目录 |
 | `GOPAZ_CONFIG` | 覆盖 `config.json` 路径 |
 | `GOPAZ_CUDNN_ALGO` | cuDNN 卷积算法：`exhaustive`、`heuristic`、`default` |
@@ -174,13 +198,20 @@ TensorRT engine 和 OpenVINO 编译结果缓存在 `cache/tensorrt/` 和 `cache/
 ## 从源码构建
 
 ```bash
-git clone https://github.com/zyoung11/Gopaz.git
-cd Gopaz/gopaz
-go build -ldflags="-s -w" .
+git clone https://github.com/brodrigos/rhea-linux.git
+cd rhea-linux/gopaz
+go build -ldflags="-s -w" .                          # 纯 Go，Web 界面
 go test ./...
+
+# Linux 原生窗口（需要 GTK3 + WebKit2GTK 4.1 开发包和 cgo）
+CGO_ENABLED=1 go build -tags desktop -ldflags="-s -w" .
+
+# AppImage（在仓库根目录运行；需要 gcc、pkg-config、gtk+-3.0、webkit2gtk-4.1、
+# python3、curl、tar、xz 和宿主 ffmpeg）
+packaging/build-appimage.sh                          # -> dist/Gopaz-<version>-x86_64.AppImage
 ```
 
-前端通过 `//go:embed` 打包，不需要 Node.js 或单独的前端构建。可选的端到端测试需要 ffmpeg、模型文件和 ONNX Runtime：
+前端通过 `//go:embed` 打包，不需要 Node.js 或单独的前端构建。不加 `desktop` tag 时二进制保持纯 Go 并使用 Web 界面。可选的端到端测试需要 ffmpeg、模型文件和 ONNX Runtime：
 
 ```bash
 GOPAZ_E2E=1 go test . -run E2E -v
@@ -188,7 +219,8 @@ GOPAZ_E2E=1 go test . -run E2E -v
 
 ## 已知限制
 
-- Windows x64 是已测试的平台。社区贡献的 Linux 构建尚未经过本项目测试
+- Linux x86_64 是本分支测试的平台（CLI、CUDA、原生窗口和 AppImage）。AppImage 需要 glibc 2.44 或更新版本以及图形化 X11/Wayland 桌面（X11、Wayland、GL、fontconfig 等基础库来自系统），旧发行版可能无法启动。Windows x64 仍是上游平台。
+- Rhea/Rhea XL 的 1x、2x 输出是对原生 4x 结果的 Lanczos-3 缩放，并非独立模型。
 - 全程 RGB24，尚未实现 10bit 和 YUV 输出
 - Apollo 的 10/12/16 子帧复用和 Topaz 的重复帧边界是近似实现
 - TensorRT 和 DirectML 强制单会话单 worker；OpenVINO 支持并发

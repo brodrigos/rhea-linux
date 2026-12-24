@@ -30,12 +30,59 @@ func providerRuntimeDirs(provider Provider) []string {
 	return nil
 }
 
+// ortCUDAProviderPresent reports whether the CUDA provider library sits next
+// to the ORT library. CPU-only ORT builds cannot run the CUDA provider.
+func ortCUDAProviderPresent(ortPath string) bool {
+	dir := filepath.Dir(ortPath)
+	for _, name := range []string{"libonnxruntime_providers_cuda.so", "onnxruntime_providers_cuda.dll"} {
+		if fileExists(filepath.Join(dir, name)) {
+			return true
+		}
+	}
+	return false
+}
+
+// ortCandidateUsable reports whether an ORT library can run a provider.
+// CUDA and TensorRT require the CUDA provider library beside the ORT library.
+func ortCandidateUsable(provider Provider, ortPath string) bool {
+	if providerNeedsCUDA(provider) {
+		return ortCUDAProviderPresent(ortPath)
+	}
+	return true
+}
+
+// runtimeDir returns the external runtime root from GOPAZ_RUNTIME_DIR. It
+// uses the same layout as the bundled runtime/ folder (NVIDIA/..., DirectML/...).
+func runtimeDir() string {
+	return strings.TrimSpace(os.Getenv("GOPAZ_RUNTIME_DIR"))
+}
+
+// runtimeSub joins a runtime subdirectory ("runtime/NVIDIA/CUDA") to an
+// external runtime root, dropping the leading "runtime" segment.
+func runtimeSub(root, sub string) string {
+	rel := strings.TrimPrefix(sub, "runtime"+string(filepath.Separator))
+	return filepath.Join(root, rel)
+}
+
 // ortDllCandidates returns onnxruntime.dll lookup paths for a provider.
 // The CPU provider accepts any bundled ORT build.
 func ortDllCandidates(provider Provider) []string {
 	var cands []string
 	if v := os.Getenv("GOPAZ_ORT_DLL"); v != "" {
 		cands = append(cands, v)
+	}
+	if root := runtimeDir(); root != "" {
+		subs := providerRuntimeDirs(provider)
+		if provider == ProviderCPU {
+			subs = append(subs, providerRuntimeDirs(ProviderDML)...)
+			subs = append(subs, providerRuntimeDirs(ProviderOpenVINO)...)
+		}
+		if provider != ProviderCUDA && provider != ProviderCPU {
+			subs = append(subs, filepath.Join("ort-dll", string(provider)))
+		}
+		for _, sub := range subs {
+			cands = append(cands, filepath.Join(runtimeSub(root, sub), ortLibName()))
+		}
 	}
 	var bases []string
 	if exe, err := os.Executable(); err == nil {
@@ -57,17 +104,24 @@ func ortDllCandidates(provider Provider) []string {
 		}
 		if provider != ProviderCUDA && provider != ProviderCPU {
 			cands = append(cands, filepath.Join(base, "ort-dll", string(provider), ortLibName()))
+		} else {
+			cands = append(cands, filepath.Join(base, "ort-dll", ortLibName()), filepath.Join(base, ortLibName()))
 		}
-		cands = append(cands, filepath.Join(base, "ort-dll", ortLibName()), filepath.Join(base, ortLibName()))
 	}
-	return cands
+	usable := cands[:0]
+	for _, c := range cands {
+		if ortCandidateUsable(provider, c) {
+			usable = append(usable, c)
+		}
+	}
+	return usable
 }
 
 // ProviderAvailable reports whether the runtime files of a provider are present.
 // Bundled runtime folders and system-installed libraries both count.
 func ProviderAvailable(provider Provider) bool {
-	if strings.TrimSpace(os.Getenv("GOPAZ_ORT_DLL")) != "" {
-		return true
+	if v := strings.TrimSpace(os.Getenv("GOPAZ_ORT_DLL")); v != "" {
+		return ortCandidateUsable(provider, v)
 	}
 	if provider == ProviderTensorRT && !hasTensorRTRuntime() {
 		return false
@@ -89,22 +143,9 @@ func runtimeBases() []string {
 
 // providerORTPresent reports whether an onnxruntime build for the provider is installed.
 func providerORTPresent(provider Provider) bool {
-	subs := providerRuntimeDirs(provider)
-	if provider == ProviderCPU {
-		subs = append(subs, providerRuntimeDirs(ProviderDML)...)
-		subs = append(subs, providerRuntimeDirs(ProviderOpenVINO)...)
-	}
-	if provider != ProviderCUDA && provider != ProviderCPU {
-		subs = append(subs, filepath.Join("ort-dll", string(provider)))
-	}
-	if provider == ProviderCUDA || provider == ProviderCPU {
-		subs = append(subs, "ort-dll", ".")
-	}
-	for _, base := range runtimeBases() {
-		for _, sub := range subs {
-			if fileExists(filepath.Join(base, sub, ortLibName())) {
-				return true
-			}
+	for _, candidate := range ortDllCandidates(provider) {
+		if st, err := os.Stat(candidate); err == nil && !st.IsDir() {
+			return true
 		}
 	}
 	return false
@@ -112,6 +153,18 @@ func providerORTPresent(provider Provider) bool {
 
 // hasTensorRTRuntime reports whether the TensorRT libraries are installed.
 func hasTensorRTRuntime() bool {
+	if root := runtimeDir(); root != "" {
+		for _, sub := range []string{
+			filepath.Join("NVIDIA", "TensorRT", "tensorrt_libs"),
+			filepath.Join("NVIDIA", "TensorRT"),
+		} {
+			for _, name := range tensorRTLibNames() {
+				if fileExists(filepath.Join(root, sub, name)) {
+					return true
+				}
+			}
+		}
+	}
 	for _, base := range runtimeBases() {
 		for _, sub := range []string{
 			filepath.Join("runtime", "NVIDIA", "TensorRT", "tensorrt_libs"),
@@ -160,6 +213,17 @@ func providerPaths(provider Provider, exeDir string) []string {
 	add := func(p string) {
 		if st, err := os.Stat(p); err == nil && st.IsDir() {
 			paths = append(paths, p)
+		}
+	}
+	if root := runtimeDir(); root != "" {
+		for _, sub := range providerRuntimeDirs(provider) {
+			add(runtimeSub(root, sub))
+		}
+		if provider != ProviderCUDA && provider != ProviderCPU {
+			base := filepath.Join(root, "ort-dll", string(provider))
+			for _, sub := range []string{"", "tensorrt_libs", "libs"} {
+				add(filepath.Join(base, sub))
+			}
 		}
 	}
 	if exeDir != "" {

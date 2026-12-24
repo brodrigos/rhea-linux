@@ -1,6 +1,6 @@
 # Rhea-Linux — Status do port
 
-Última atualização: 2026-12-24 (encoder NVENC default + frame range corrigidos; Rhea/Rhea XL validados em CPU e CUDA)
+Última atualização: 2026-12-24 (v0.2.0: Rhea/Rhea XL em 1x/2x/4x + resolução custom, janela desktop nativa GTK/WebKit e AppImage)
 
 ## Ambiente
 - **Host**: Linux, RTX 3070 Ti 8 GB, driver 620.85.02
@@ -24,13 +24,48 @@
 5. Rhea = 6 params, mesma ordem do Proteus: `preBlur(-1..1), noise, details, halo, blur, compression (0..1)`; JSON order = tensor order. No registry: `deblur` (-1..1), os outros 5 (0..1) — `rheaParams()`.
 6. `keepColor: 1`, `frames: 3`, auto model `prap-v3-fp32-ox` (roda na CPU dentro do mesmo runtime ORT, inclusive com a lib CUDA).
 7. Parâmetros TVAI (`tvai_up=model=rhea-1:...`): UI 0–100 ÷ 100; preblur −100..100 ÷ 100.
-8. Rhea e Rhea XL só têm escala **4x** (Topaz só distribui tiles 4x).
+8. Rhea e Rhea XL só têm modelo nativo **4x** (Topaz só distribui tiles 4x). No v0.2.0, `--scale 1/2` e a UI rodam o modelo 4x e redimensionam a saída com Lanczos-3; qualquer modelo aceita `--width/--height`.
 9. **GPU**: teste passou com ~5,7 GB livres na GPU (baseline ~2,5 GB de apps gráficos: kwin_wayland, plasmashell, Xwayland, opencode-desktop, orca-slicer, WebKitWebProcess; `strata-poly` PID 2621 está rodando mas não aparece em uso de VRAM). `-vram 4` funcionou em 320x240; em 720p com `-vram` auto (limite teórico 6,9 GB p/ tile 672x384) o processo usou pico de ~2,2 GB (total GPU 5037 MiB) e a memória volta ao baseline ao fim. Antes falhava (OOM) com 636 MiB livres.
 10. **Encoder default**: o ffmpeg 9.1 rejeita `-spatial_aq` (underscore) — o nome virou `-spatial-aq` (hífen). **Corrigido** (`ffmpegopts.go`): `BuildArgs` sonda o help do encoder (`-h encoder=X`) e escolhe a grafia por binário; funciona nos dois NVENC do ffmpeg 9.1. Encode NVENC default testado: HEVC Main 1280x960, EXIT 0.
 11. **Frame range quebrado no ffmpeg 9.1**: `--start/--end` → `decoder produced no frames ... ffmpeg: Unrecognized option 'vsync'` (EXIT 1). **Corrigido** (`ffmpegopts.go`): `-fps_mode passthrough` quando o binário aceita, senão `-vsync 0`. Testado: `--start 2 --end 5` → 4 frames, EXIT 0.
 12. `gopaz devices` no Linux mostra `(NVIDIA driver (nvcuda.dll) not found)`: `cudadev_other.go` retorna `nil` e a mensagem em `main.go:342` é fixa do Windows. Só cosmético — a inferência CUDA funciona com `--provider cuda`.
 
 ## Alterações no código
+
+### Rodada 2026-12-24 (v0.2.0 — escala 1x/2x/4x, resolução, desktop nativo e AppImage)
+| Arquivo | Mudança |
+|---|---|
+| `model.go` | `Scales []int{1,2,4}`, `NativeScale: 4` para Rhea/Rhea XL; `NativeScaleFor` (default = maior scale) |
+| `outputsize.go` | **Novo**: `resolveOutputSize` (auto pelo scale/aspecto; um lado deriva o outro; exige pares) e `evenRound` |
+| `resize.go` | **Novo**: Lanczos-3 (`buildResampleTaps`, `lanczos3`, `Frame.ResizeLanczos`, clamp [0,1]) |
+| `upscale.go` | `UpscaleJob.Width/Height`; saída via `resolveOutputSize`; resize + keepColor; `ResetTemporal` em nativeW/H; `probeEnhance` usa `NativeScale()` |
+| `runner.go` | `nativeScale` usado em tiles, `TZPath`, autoGB de VRAM e `enhancePlan`; `Runner.NativeScale()` |
+| `jobs.go` | `Width/Height` em `jobRequest` (validação par/não-negativo), `planJob`/`planPreview`, flags `--width/--height` em `buildJobArgs` |
+| `main.go` | `version = "v0.2.0"`; flags `--width/--height`; help de `--scale/--width/--height` |
+| `web/app.js` | i18n EN/ZH de resolução; campos Width/Height; `resolutionGroup()` em `renderModelSettings`; `state.settings.width/height`; buildRequest/buildSettings/applySettings/renderCliHint |
+| `desktop_gtk_linux.go` | **Novo** (build tag `linux && desktop && cgo`): janela GTK3 + WebKit2GTK 4.1, título Gopaz, ícone, Ctrl+Q/W, F11, file picker GTK (`pickVideoFile`/`pickOutputFolder` via `g_idle_add`); `desktopWindowActive` faz o picker retornar erro imediato sem janela (`serve --no-open`) em vez de travar |
+| `desktop_stub.go` / `picker_other.go` | Stub sem cgo/desktop; build normal continua Go puro (web UI) |
+| `serve.go` | `cmdServe` usa `desktopUIAvailable()`/`showDesktopWindow(localURL)` e encerra o servidor ao fechar a janela |
+| `ortinit.go` | `GOPAZ_RUNTIME_DIR` (root externo com layout `NVIDIA/...`) em `ortDllCandidates`/`providerPaths`/`hasTensorRTRuntime`; CUDA/TensorRT só disponíveis com `libonnxruntime_providers_cuda.so` ao lado do ORT; DML/OpenVINO não pegam mais o ORT CPU genérico de `ort-dll/` |
+| `packaging/AppRun` | `HERE` resolvido pelo próprio script (ignora `APPDIR` herdado de outro AppImage); cria `/tmp/.gopaz-webkit-4.1` → `$HERE/usr/lib/webkit2gtk-4.1` (valida que o symlink aponta para o bundle antes de iniciar); detecta runtime CUDA externo (`$HERE/usr/lib/gopaz/runtime`, `$PWD/runtime`, `~/.local/share/Gopaz/runtime`, `~/Applications/Gopaz/runtime`, `GOPAZ_RUNTIME_DIR`) e exporta `GOPAZ_RUNTIME_DIR` + `LD_LIBRARY_PATH`; sem runtime usa o ORT CPU bundled em `usr/bin/ort-dll`; config em `~/.config/gopaz`, cache em `~/.cache/gopaz`, modelos em `~/.local/share/Gopaz/models`/`~/Applications/Gopaz/models`/`$PWD/models`; `GOPAZ_ICON`; nunca abre browser |
+| `packaging/build-appimage.sh` | Build do binário `-tags desktop`, copia ffmpeg/ffprobe do host + ORT CPU, WebKit helpers/GStreamer/schemas/ícones, `collect-libs.py`, patcheia em `libwebkit2gtk` o caminho fixo `/usr/lib/webkit2gtk-4.1` → `/tmp/.gopaz-webkit-4.1` (mesmo tamanho, padding NUL), appimagetool → `dist/Gopaz-v0.2.0-x86_64.AppImage` |
+| `packaging/collect-libs.py` | **Novo**: coleta closure de libs (exclui libc/GL/driver/etc.), cria symlinks SONAME |
+| `packaging/gopaz.desktop`, `packaging/gopaz.png` | Desktop entry e ícone 256x256 |
+| `resize_test.go`, `model_test.go`, `provider_test.go` | Testes de Lanczos/tamanho de saída, escalas Rhea 1/2/4, `GOPAZ_RUNTIME_DIR`/providers CUDA vs CPU |
+
+**AppImage** (`dist/Gopaz-v0.2.0-x86_64.AppImage`, 174 MiB, sha256 `cc89d1ee1d60fccd79af3fd9258fb8e3c1536fe8f6426841d8c5427d6bd677a0`): inclui GTK3/WebKit2GTK 4.1 (libs + helpers `WebKitWebProcess`/`WebKitNetworkProcess`, caminho patcheado para `/tmp/.gopaz-webkit-4.1` → bundle), GStreamer + plugins, ícones/schemas, ffmpeg do host (libs iguais às do GStreamer; o build BtbN master tem os mesmos SONAMEs `libavcodec.so.63`/`libavfilter.so.12` com ABI diferente e quebrava os dois — descartado), ORT CPU 1.32. Sem modelos (licença Topaz) e sem runtime CUDA (~13 GB). **Requisitos do host**: glibc ≥ 2.44 e desktop X11/Wayland com libs base (glibc, libstdc++, X11/Wayland, GL, fontconfig ficam no host). Build no Arch/glibc 2.44.
+
+**Validação v0.2.0 (2026-12-24):**
+- [x] `go test ./...` verde; `go build` puro e `CGO_ENABLED=1 go build -tags desktop` OK; `node --check gopaz/web/app.js` OK
+- [x] CLI CUDA (build com desktop): Rhea `-scale 1` → 320x240, `-scale 2` → 640x480, `-scale 4` → 1280x960, `-scale 1 --width 1280 --height 720` → 1280x720; 6 frames cada, EXIT 0
+- [x] GUI nativa sob Xvfb (build `-tags desktop`): UI completa, Rhea com 1x/2x/4x e campos Width/Height, vídeo original no preview
+- [x] AppImage CLI CUDA (runtime externo auto-detectado em `~/Applications/Gopaz/runtime` e modelos em `~/Applications/Gopaz/models`): Rhea `-scale 1`, 6 frames, 320x240, EXIT 0
+- [x] AppImage GUI (runtime externo): janela nativa renderiza a UI, preview GStreamer OK, `/api/config` → providers `['cpu','cuda']`, models `rhea`/`rhea-xl` com escalas `[1,2,4]`
+- [x] AppImage sem runtime externo (`HOME` vazio): `/api/config` → providers `['cpu']`; GUI renderiza; CLI CPU `-scale 1` → 2 frames 320x240, EXIT 0 (ORT CPU bundled + ffmpeg bundled)
+- [x] AppImage Rhea XL CUDA `-scale 2 -width 800`: 800x600, 2 frames, EXIT 0
+- [x] AppImage extraído sob `bwrap` com `/usr/lib/webkit2gtk-4.1` e `/usr/lib/glycin-loaders` escondidos (tmpfs): janela renderiza, `/api/config` OK, helpers `WebKitWebProcess`/`WebKitNetworkProcess` rodam de `/tmp/.gopaz-webkit-4.1/...` (bundle)
+- [x] `serve --no-open` no build desktop/AppImage: `POST /api/pick/file` retorna erro JSON em <1 s (sem travar o handler)
+- [ ] Não testado: outra distro/glibc < 2.44 (AppImage exige glibc ≥ 2.44), Rhea XL 1x/2x visual vs TVAI, TensorRT/DML/OpenVINO no AppImage; job real Start/Preview pela janela (só CLI + pickers)
 
 ### Rodada 2026-12-24 (encoder/frame-range)
 | Arquivo | Mudança |

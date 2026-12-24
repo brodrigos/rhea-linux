@@ -12,7 +12,7 @@ import (
 )
 
 // version is the CLI version.
-const version = "v0.1.0"
+const version = "v0.2.0"
 
 // globalFlagAction classifies global help and version flags anywhere in the CLI args.
 func globalFlagAction(args []string) string {
@@ -154,6 +154,9 @@ func usage() {
 	helpOption("--ffprobe <path>", "ffprobe path (defaults to the executable directory or PATH)")
 	fmt.Println()
 	helpHeader("Output options:")
+	helpOption("--scale", "Output scale factor 1/2/4")
+	helpOption("--width <px>", "Output width in pixels, 0 = from scale")
+	helpOption("--height <px>", "Output height in pixels, 0 = from scale")
 	helpOption("--encoder <id>", "Video encoder from gopaz encoders (default auto)")
 	helpOption("--quality <name>", "Quality preset High, Mid, Low (default High)")
 	helpOption("--qp <n>", "Constant QP override")
@@ -168,7 +171,9 @@ func cmdUpscale(args []string) error {
 	in := fs.String("i", "", "input video")
 	out := fs.String("o", "", "output video")
 	mk := fs.String("model", "proteus", "model name")
-	scale := fs.Int("scale", 1, "scale factor 1/2/4")
+	scale := fs.Int("scale", 1, "output scale factor 1/2/4")
+	width := fs.Int("width", 0, "output width in pixels, 0 = from scale")
+	height := fs.Int("height", 0, "output height in pixels, 0 = from scale")
 	gpu := fs.Int("gpu", -2, "GPU device")
 	provider := fs.String("provider", "cuda", "inference provider")
 	device := fs.String("device", "", "provider device")
@@ -227,7 +232,7 @@ func cmdUpscale(args []string) error {
 	}
 	job := UpscaleJob{
 		Input: *in, Output: *out, Ffmpeg: ff, Ffprobe: fp,
-		ModelDir: resolveModelDir(), Model: m, Scale: *scale,
+		ModelDir: resolveModelDir(), Model: m, Scale: *scale, Width: *width, Height: *height,
 		Params: params, GPU: *gpu, Threads: *threads, Workers: *workers, VramGB: *vram, Overlap: *overlap,
 		Auto:     *auto,
 		Provider: Provider(*provider), Device: *device, VideoDevice: *videoDevice,
