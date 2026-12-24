@@ -83,7 +83,7 @@ Validação: `go build` + `go test ./...` verdes; NVENC default → HEVC Main OK
 ## Pendências
 1. ~~**Encoder default (NVENC)**~~: **corrigido** (`ffmpegopts.go`, 2026-12-24) — probe por binário; NVENC default testado (HEVC Main OK).
 2. ~~**Frame ranges (`--start/--end`)**~~: **corrigido** (`ffmpegopts.go` + `video.go`) — `-fps_mode passthrough` com fallback `-vsync 0`; testado, 4 frames.
-3. **PSNR vs TVAI**: obter referência Topaz (Windows) para Rhea/Rhea XL 4x, clipe 720p/30 frames, defaults, `kcolor=1`, FFV1 10-bit 4:4:4, e comparar com CPU e CUDA usando o protocolo adaptado do ARCHITECTURE.md §9.
+3. **PSNR vs TVAI**: referência do usuário em mãos (Star Trek Voyager S07E12, 630×480 29.97 → TVAI rhea 4x + chfr 60 fps → 1920×1080 HEVC 10-bit). Ver abaixo — **forense concluído; falta referência limpa do TVAI (sem interpolação) para o número final**.
 4. ~~**Cosmético**: `gopaz devices`~~: **corrigido** (`cudadev_other.go` — lista via `nvidia-smi` em vez de retornar vazio; mensagem do fallback ainda fala `nvcuda.dll` mas só aparece quando não há GPU NVIDIA).
 5. **Outros modelos**: em `models/` só existem `.onnx` ox de Rhea/Rhea XL + `prap-v3-fp32-ox.onnx` (o `chf` só tem `rt806-8500`, engine TensorRT, inútil aqui). Proteus/Gaia/Nyx/Apollo/Aion não foram testados em CUDA neste host.
 6. **TensorRT**: runtime não montado (`runtime/NVIDIA/TensorRT` não existe); não testado.
@@ -121,4 +121,41 @@ ffmpeg -hide_banner -i /tmp/opencode/rhea-cpu-ffv1.mkv -i /tmp/opencode/rhea-cud
 # Prepare / listagem
 ./gopaz prepare -model-dir /dados/AI/Rhea-Linux/models
 ./gopaz models
+```
+
+## PSNR vs TVAI — forense (2026-12-24)
+
+Referência do usuário: `Star.Trek.Voyager.S07E12.Repentance.mkv` (630×480, 29.97, h264) → TVAI (Rhea params manuais + chfr 60 fps) → `..._1_chf3_rhea1.mkv` (1920×1080, 60 fps, HEVC Main10 10-bit).
+
+**Parâmetros TVAI** (UI 0–100 ÷100): fix-compression 42, detail 10, sharpen 20, noise 3, dehalo 8, deblur −20 → flags gopaz `-deblur -20 -denoise 3 -detail 10 -dehalo 8 -sharpen 20 -fix-compression 42`.
+
+**Descobertas (metodologia):**
+1. **Alinhamento temporal**: TVAI retimeia 29.97→60 como **2.000×** exato (não 2.002). Frame par do TVAI (`2k`) = frame `k` do source. `-ss` igual nos dois arquivos desloca ~4 frames no fim de 2 min. Varredura 2D de thumbnails (`psnr/scan2d.py`) confirmou a diagonal.
+2. **Geometria**: TVAI faz 4x (2520×1920) → downscale uniforme para **1417×1080** (mantém AR 4:3 do source) → **pillarbox** para 1920×1080 (barras ~251 px). Reprodução: `scale=1417:1080:flags=lanczos,pad=1920:1080:251:0:black` → corr 0.989 (vs 0.13 sem).
+3. Fade-in do episódio: primeiros ~30 frames são pretos (PSNR 58 dB de "preto vs preto" — cuidado).
+
+**Resultado atual (30 frames, cena em movimento ~1.8 motion, janela src 3596–3625 ↔ tvai 7192–7250):**
+| Métrica | Valor |
+|---|---|
+| PSNR bruto 1080p (lanczos/bicubic/area ~igual) | **28,2 dB** |
+| PSNR low-pass σ4 / σ16 | 32,8 / 36,9 dB |
+| Melhor shift (dx −1 px) | 33,5 dB |
+| PSNR linear-fit por canal | ~24 dB |
+
+**Interpretação**: geometria + alinhamento + params resolvidos; o resíduo é do pipeline TVAI — o Rhea do Topaz rodou sobre os frames **interpolados pelo chfr** (contexto temporal 60 fps) enquanto o gopaz roda em 29.97, mais o scaler próprio do TVAI no downscale. Não é um teste limpo de fidelidade do modelo.
+
+**Teste limpo pendiente (pedido ao usuário)**: reprocessar no TVAI **sem interpolação de frames** — Rhea só, export nativo **2520×1920** (sem resize) → comparar meu FFV1 2520×1920 frame a frame, zero erro de scaler/geométrica. PSNR esperado > 45 dB se o port for fiel.
+
+**Artefatos** (`/dados/AI/Rhea-Linux/psnr/`): `src30.mkv`, `tvai60.mkv`, `rhea-tvai.mkv` (meu 4x FFV1), `out/` (1080p pillarbox), `tvai/p*.png` (frames TVAI alinhados), `psnr.py`, `scan2d.py`, `s2d/`/`t2d/` (thumbnails).
+
+**Comando do teste limpo (quando a referência chegar):**
+```bash
+# referência: tvai2520.mkv (2520x1920, FFV1 ou PNG, sem chfr)
+cd /dados/AI/Rhea-Linux/psnr
+ffmpeg -i tvai2520.mkv -frames:v 30 -start_number 1 tvai2520/f%02d.png
+# meu lado: mesmo trecho do source (frames N..N+29), rhea 4x, FFV1, sem downscale
+cd ../gopaz && ./gopaz upscale -i ../psnr/srcN.mkv -o ../psnr/rhea-clean.mkv \
+  -model rhea -scale 4 -provider cuda -vram 1.5 \
+  -deblur -20 -denoise 3 -detail 10 -dehalo 8 -sharpen 20 -fix-compression 42 \
+  -encoder ffv1-10bit-444
 ```
