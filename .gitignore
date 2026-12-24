@@ -25,3 +25,5 @@ node_modules/
 .directory
 portable/
 zip
+
+runtime/
