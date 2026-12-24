@@ -84,7 +84,7 @@ Validação: `go build` + `go test ./...` verdes; NVENC default → HEVC Main OK
 1. ~~**Encoder default (NVENC)**~~: **corrigido** (`ffmpegopts.go`, 2026-12-24) — probe por binário; NVENC default testado (HEVC Main OK).
 2. ~~**Frame ranges (`--start/--end`)**~~: **corrigido** (`ffmpegopts.go` + `video.go`) — `-fps_mode passthrough` com fallback `-vsync 0`; testado, 4 frames.
 3. **PSNR vs TVAI**: obter referência Topaz (Windows) para Rhea/Rhea XL 4x, clipe 720p/30 frames, defaults, `kcolor=1`, FFV1 10-bit 4:4:4, e comparar com CPU e CUDA usando o protocolo adaptado do ARCHITECTURE.md §9.
-4. **Cosmético**: `gopaz devices` no Linux lista CUDA vazio e imprime `nvcuda.dll` (`cudadev_other.go` + `main.go:342`). Opcional: listar via `nvidia-smi`/`/dev/nvidia*` ou ajustar a mensagem.
+4. ~~**Cosmético**: `gopaz devices`~~: **corrigido** (`cudadev_other.go` — lista via `nvidia-smi` em vez de retornar vazio; mensagem do fallback ainda fala `nvcuda.dll` mas só aparece quando não há GPU NVIDIA).
 5. **Outros modelos**: em `models/` só existem `.onnx` ox de Rhea/Rhea XL + `prap-v3-fp32-ox.onnx` (o `chf` só tem `rt806-8500`, engine TensorRT, inútil aqui). Proteus/Gaia/Nyx/Apollo/Aion não foram testados em CUDA neste host.
 6. **TensorRT**: runtime não montado (`runtime/NVIDIA/TensorRT` não existe); não testado.
 
