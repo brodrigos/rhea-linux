@@ -45,11 +45,11 @@ Gopaz implements these nine models. Other Topaz models such as Iris, Theia and A
 
 ### Linux AppImage (fork)
 
-Download `Gopaz-v0.3.1-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
+Download `Gopaz-v0.3.2-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
 
 ```bash
-chmod +x Gopaz-v0.3.1-x86_64.AppImage
-./Gopaz-v0.3.1-x86_64.AppImage
+chmod +x Gopaz-v0.3.2-x86_64.AppImage
+./Gopaz-v0.3.2-x86_64.AppImage
 ```
 
 It opens a native desktop window (GTK3 + WebKit2GTK), not a browser. The AppImage bundles ffmpeg, GStreamer plugins, WebKitGTK libraries and helper processes (the patched `libwebkit2gtk` loads them from `/tmp/.gopaz-webkit-4.1`, a symlink to the bundled directory), schemas, icons and a CPU ONNX Runtime. It requires an X11/Wayland desktop with the usual base libraries (glibc, libstdc++, X11/Wayland, GL, fontconfig are not bundled) and **glibc 2.44 or newer** (built and tested on Arch Linux). Models are not bundled (Topaz license): place them in `~/.local/share/Gopaz/models`, `~/Applications/Gopaz/models`, `$PWD/models` or set `GOPAZ_MODEL_DIR`. CUDA is optional: an external runtime (`NVIDIA/CUDA`, `NVIDIA/Compute`) in `~/.local/share/Gopaz/runtime`, `~/Applications/Gopaz/runtime`, `$PWD/runtime` or `GOPAZ_RUNTIME_DIR` is detected automatically; without one the bundled CPU runtime is used.
@@ -112,7 +112,7 @@ Gopaz/
 3. Extract the model packs you need into `models/`.
 4. Run `gopaz.exe`. The web UI opens at `http://127.0.0.1:8765`.
 
-Select a video, choose a model and settings, then start. Use **Preview** to render a short range at the current playback position, and **Logs** to follow the pipeline.
+Select a video, choose a model and settings, then start. Use **Preview** to render a short range at the current playback position; the **Preview length** selector next to it offers 2, 10, 20 and 30 seconds. **Logs** follows the pipeline.
 
 ## Usage
 
@@ -186,7 +186,7 @@ Output files are named `<input>_<model tag>` by default, for example `_prob4`, `
 |---|---|---|
 | `saveState` | `true` | Persist UI state |
 | `restoreVideo` | `true` | Reload the last video on startup |
-| `previewDuration` | `2` | Source seconds rendered by Preview |
+| `previewDuration` | `2` | Last preview length chosen in the UI (2, 10, 20 or 30 source seconds) |
 | `port` | `8765` | Web port; `--port` overrides it |
 
 The `state` object stores the current model, backend and device, encoder, output settings, language, per-model parameters, and the log panel's open state. Use the UI settings; manual editing is not required.

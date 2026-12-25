@@ -88,6 +88,7 @@ const I18N = {
     "task.start": "Start",
     "task.preview": "Preview",
     "task.previewing": "Previewing…",
+    "task.previewLength": "Preview length",
     "toast.previewReady": "Preview ready",
     "toast.previewShort": "Not enough frames for a preview",
     "task.processing": "Processing…",
@@ -247,6 +248,7 @@ const I18N = {
     "task.start": "开始处理",
     "task.preview": "预览",
     "task.previewing": "预览中…",
+    "task.previewLength": "预览时长",
     "toast.previewReady": "预览完成",
     "toast.previewShort": "剩余帧数不足以生成预览",
     "task.processing": "处理中…",
@@ -349,7 +351,7 @@ function watchFrames(video) {
   const step = (now, meta) => {
     const prev = frameInfo.get(video);
     let stepLen = prev ? prev.step : 0;
-    if (prev && meta.mediaTime > prev.time) stepLen = meta.mediaTime - prev.time;
+    if (prev && prev.time > 0 && meta.mediaTime > prev.time) stepLen = meta.mediaTime - prev.time;
     frameInfo.set(video, { time: meta.mediaTime, step: stepLen });
     video.requestVideoFrameCallback(step);
   };
@@ -362,10 +364,30 @@ function frameTime(video) {
   return info && info.time ? info.time : video.currentTime || 0;
 }
 
-// frameStep returns the video frame step in seconds.
+// frameStep returns the video frame step in seconds. The source frame rate is
+// steadier than callback timing, which jitters on WebKitGTK.
 function frameStep(video) {
+  if (state.input && state.input.fps > 0 && video === videos().original) return 1 / state.input.fps;
   const info = frameInfo.get(video);
-  return info && info.step > 0 ? info.step : 1 / 24;
+  return info && info.step > 0 ? clamp(info.step, 1 / 60, 1 / 5) : 1 / 24;
+}
+
+// resetFrameTime drops the shown frame time after a seek so frameTime falls
+// back to currentTime until a new frame is presented.
+function resetFrameTime(video) {
+  const info = frameInfo.get(video);
+  frameInfo.set(video, { time: 0, step: info ? info.step : 0 });
+}
+
+// playSafe starts a video and resolves to false when playback is blocked.
+function playSafe(video) {
+  try {
+    const p = video.play();
+    if (p && typeof p.then === "function") return p.then(() => true, () => false);
+    return Promise.resolve(true);
+  } catch {
+    return Promise.resolve(false);
+  }
 }
 
 const seekStamps = new Map();
@@ -414,6 +436,7 @@ const state = {
   pollTimer: null,
   logsShown: 0,
   previewSeq: 0,
+  previewDuration: 2,
   previewTimer: null,
   statusKey: "status.ready",
   playerMode: "original",
@@ -1273,6 +1296,14 @@ async function syncOutput() {
   renderCliHint();
 }
 
+const PREVIEW_DURATIONS = [2, 10, 20, 30];
+
+// previewDurationValue accepts only the preview lengths offered by the UI.
+function previewDurationValue(value) {
+  const n = Number(value);
+  return PREVIEW_DURATIONS.includes(n) ? n : PREVIEW_DURATIONS[0];
+}
+
 function buildRequest() {
   const params = {};
   for (const p of currentModel().params || []) {
@@ -1311,6 +1342,7 @@ function buildRequest() {
     startFrame: numberFrom("#startInput", -1),
     endFrame: numberFrom("#endInput", -1),
     sensitivity: state.settings.sensitivity,
+    previewDuration: state.previewDuration,
     rdt: -1,
   };
 }
@@ -1355,6 +1387,7 @@ function buildSettings() {
     endFrame: req.endFrame,
     instances: numberFrom("#instancesInput", 0),
     sensitivity: req.sensitivity,
+    previewDuration: state.previewDuration,
     logOpen: !$("#logWrap").hidden,
     rdt: req.rdt,
   };
@@ -1380,6 +1413,8 @@ function applySettings(app) {
   state.outputDir = s.outputDir || "";
   state.outputName = s.outputName || "";
   state.customName = !!s.customName;
+  state.previewDuration = previewDurationValue(s.previewDuration || (app && app.previewDuration));
+  $("#previewDurationSelect").value = String(state.previewDuration);
   $("#outputDirInput").value = state.outputDir;
   $("#outputNameInput").value = state.outputName;
   if (s.model) state.model = s.model;
@@ -2049,6 +2084,9 @@ function bindEvents() {
   }
 
   $("#previewButton").addEventListener("click", startPreview);
+  $("#previewDurationSelect").addEventListener("change", () => {
+    state.previewDuration = previewDurationValue($("#previewDurationSelect").value);
+  });
   $("#playButton").addEventListener("click", togglePlay);
   document.addEventListener("keydown", (e) => {
     if (e.code !== "Space") return;
@@ -2080,9 +2118,15 @@ function bindEvents() {
     state.seeking = false;
     seekTo(Number(seekBar.value));
     if (player.playing) {
-      masterVideo().play().catch(() => {});
+      playSafe(masterVideo()).then((ok) => {
+        if (!ok && player.playing) pausePlayback();
+      });
       const slave = slaveVideo();
-      if (slave) slave.play().catch(() => {});
+      if (slave) {
+        playSafe(slave).then((ok) => {
+          if (!ok && player.playing && compareMode()) pausePlayback();
+        });
+      }
     }
   });
 
@@ -2229,6 +2273,19 @@ function updatePlayButton() {
   $("#playButton").title = playing ? t("player.pause") : t("player.play");
 }
 
+// pausePlayback stops both videos and clears the playing state.
+function pausePlayback() {
+  player.playing = false;
+  videos().original.pause();
+  videos().processed.pause();
+  updatePlayButton();
+}
+
+// compareMode reports whether the original is shown next to the processed video.
+function compareMode() {
+  return state.playerMode === "side" || state.playerMode === "divider";
+}
+
 function currentSourceTime() {
   if (state.playerMode === "original" || !state.preview) {
     return player.clock;
@@ -2297,9 +2354,9 @@ function updatePlayerModeUI() {
   const line = $("#dividerLine");
   line.hidden = mode !== "divider" || !hasPreview;
   const message = $("#playerMessage");
-  const compareMode = hasPreview && (mode === "side" || mode === "divider");
-  $("#cmpLeft").hidden = !compareMode;
-  $("#cmpRight").hidden = !compareMode;
+  const isCompare = hasPreview && (mode === "side" || mode === "divider");
+  $("#cmpLeft").hidden = !isCompare;
+  $("#cmpRight").hidden = !isCompare;
   if (mode !== "original" && !hasPreview) {
     message.textContent = t("player.noPreview");
     message.hidden = false;
@@ -2336,9 +2393,16 @@ function setPlayerMode(mode) {
   if (player.playing) {
     if (mode === "original" || !state.preview) {
       processed.pause();
-      original.play().catch(() => {});
+      playSafe(original).then((ok) => {
+        if (!ok && player.playing && state.playerMode === "original") pausePlayback();
+      });
     } else {
-      Promise.all([processed.play(), original.play()]).catch(() => {});
+      const needsOriginal = mode === "side" || mode === "divider";
+      Promise.all([playSafe(processed), playSafe(original)]).then(([procOK, origOK]) => {
+        if (player.playing && state.playerMode === mode && (!procOK || (needsOriginal && !origOK))) {
+          pausePlayback();
+        }
+      });
     }
   } else {
     original.pause();
@@ -2357,6 +2421,7 @@ async function togglePlay() {
     processed.pause();
     player.clock = masterVideo().currentTime || 0;
     alignSources();
+    updatePlayButton();
     return;
   }
   player.lastTick = performance.now();
@@ -2367,12 +2432,17 @@ async function togglePlay() {
   }
   if (state.playerMode === "original" || !state.preview) {
     original.playbackRate = 1;
-    original.play().catch(() => {});
+    playSafe(original).then((ok) => {
+      if (!ok && player.playing) pausePlayback();
+    });
     return;
   }
   processed.playbackRate = 1;
   original.playbackRate = slaveBaseRate();
-  Promise.all([processed.play(), original.play()]).catch(() => {});
+  const needsOriginal = state.playerMode === "side" || state.playerMode === "divider";
+  Promise.all([playSafe(processed), playSafe(original)]).then(([procOK, origOK]) => {
+    if (player.playing && (!procOK || (needsOriginal && !origOK))) pausePlayback();
+  });
 }
 
 let seekPending = false;
@@ -2425,20 +2495,37 @@ function alignSources() {
   const now = performance.now();
   const master = masterVideo();
   master.currentTime = player.clock;
+  resetFrameTime(master);
   seekStamps.set(master, now);
   const slave = slaveVideo();
   if (slave) {
     slave.currentTime = slaveTarget(player.clock);
+    resetFrameTime(slave);
     slave.playbackRate = slaveBaseRate();
     seekStamps.set(slave, now);
   }
 }
 
+let slaveWakeAt = 0;
+
 // syncSources keeps both videos near the playhead while playing.
 function syncSources() {
-  if (state.seeking) return;
+  if (!player.playing || state.seeking) return;
   const slave = slaveVideo();
   if (!slave || slave.seeking) return;
+  if (state.playerMode === "processed") return;
+  if (slave.paused && !slave.ended) {
+    // Browsers can block autoplay of the second video without a user gesture.
+    // Retry, then pause the master instead of seeking a frozen slave forever.
+    const now = performance.now();
+    if (now - slaveWakeAt > 500) {
+      slaveWakeAt = now;
+      playSafe(slave).then((ok) => {
+        if (!ok && player.playing && compareMode() && state.preview) pausePlayback();
+      });
+    }
+    return;
+  }
   const base = slaveBaseRate();
   if (performance.now() - (seekStamps.get(slave) || 0) <= 150) {
     if (slave.playbackRate !== base) slave.playbackRate = base;
@@ -2448,12 +2535,15 @@ function syncSources() {
   const drift = target - frameTime(slave);
   const step = frameStep(slave);
   const abs = Math.abs(drift);
-  if (abs > step * 3) {
+  // Seek only for a large drift: seeking a long source takes time and shows as
+  // flicker. Smaller drift is corrected by trimming the playback rate.
+  if (abs > Math.max(step * 3, 0.2)) {
     slave.currentTime = target;
+    resetFrameTime(slave);
     slave.playbackRate = base;
     seekStamps.set(slave, performance.now());
   } else if (abs > step) {
-    slave.playbackRate = base * clamp(1 + drift * 2, 0.95, 1.05);
+    slave.playbackRate = base * clamp(1 + drift * 4, 0.92, 1.08);
   } else if (slave.playbackRate !== base) {
     slave.playbackRate = base;
   }
@@ -2515,7 +2605,12 @@ function loadPreview(job) {
         original.playbackRate = slaveBaseRate();
         original.currentTime = state.preview.start;
         processed.currentTime = 0;
-        Promise.all([processed.play(), original.play()]).catch(() => {});
+        Promise.all([playSafe(processed), playSafe(original)]).then(([procOK, origOK]) => {
+          const blocked = !procOK || (compareMode() && !origOK);
+          if (blocked && state.preview && state.preview.path === job.output && player.playing && state.playerMode !== "original") {
+            pausePlayback();
+          }
+        });
       }
     },
     { once: true }

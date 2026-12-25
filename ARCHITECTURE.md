@@ -370,7 +370,7 @@ Decode uses ffmpeg `select='between(n,start,end)'` and `-vsync 0`; the mux pass 
 
 Output names are `<input>_<model short><version>`, for example `_prob4`, `_nyx3`, `_nxf1`, `_ghq5`, `_gcg5`, `_apo8` or `_aion1`. Sequential processing appends tags carried by the input name; collisions append `(N)` before the tag. Custom names use the same deduplication.
 
-Preview processes a short source range at the current playback position. Duration comes from `previewDuration` (default 2 seconds). Files are written to `cache/preview/`, kept for the session and cleared when the Web UI starts. After preview or a full run, the UI enters compare mode: interpolation uses side-by-side, enhancement uses a divider. Processed video loops and the four modes switch without interrupting playback except when switching to original, which pauses. `--video-device` selects software, NVDEC or Quick Sync decode; hardware decode downloads with `hwdownload`, and zero decoded frames is an error.
+Preview processes a short source range at the current playback position. Duration comes from `previewDuration` in the job request (the UI offers 2, 10, 20 and 30 seconds and persists the choice in the config); the config default is 2 seconds. Files are written to `cache/preview/`, kept for the session and cleared when the Web UI starts. After preview or a full run, the UI enters compare mode: interpolation uses side-by-side, enhancement uses a divider. Processed video loops and the four modes switch without interrupting playback except when switching to original, which pauses. `--video-device` selects software, NVDEC or Quick Sync decode; hardware decode downloads with `hwdownload`, and zero decoded frames is an error.
 
 ## 8 Runtime state and failure policy
 

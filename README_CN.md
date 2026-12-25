@@ -45,11 +45,11 @@ Gopaz 共实现这 9 个模型，暂不支持 Iris、Theia、Artemis。推理管
 
 ### Linux AppImage（fork）
 
-到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.1-x86_64.AppImage`：
+到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.2-x86_64.AppImage`：
 
 ```bash
-chmod +x Gopaz-v0.3.1-x86_64.AppImage
-./Gopaz-v0.3.1-x86_64.AppImage
+chmod +x Gopaz-v0.3.2-x86_64.AppImage
+./Gopaz-v0.3.2-x86_64.AppImage
 ```
 
 它打开原生桌面窗口（GTK3 + WebKit2GTK），不启动浏览器。AppImage 内置 ffmpeg、GStreamer 插件、WebKitGTK 库及辅助进程（打过补丁的 `libwebkit2gtk` 从 `/tmp/.gopaz-webkit-4.1` 加载，该链接指向包内目录）、schema、图标和 CPU 版 ONNX Runtime。需要带有常见基础库的 X11/Wayland 桌面（glibc、libstdc++、X11/Wayland、GL、fontconfig 不打包），并且 **glibc ≥ 2.44**（在 Arch Linux 上构建并测试）。模型不随包分发（Topaz 许可）：放到 `~/.local/share/Gopaz/models`、`~/Applications/Gopaz/models`、`$PWD/models` 或设置 `GOPAZ_MODEL_DIR`。CUDA 可选：位于 `~/.local/share/Gopaz/runtime`、`~/Applications/Gopaz/runtime`、`$PWD/runtime` 或 `GOPAZ_RUNTIME_DIR` 的外部运行时（`NVIDIA/CUDA`、`NVIDIA/Compute`）会被自动检测；否则使用内置 CPU 运行时。
@@ -110,7 +110,7 @@ Gopaz/
 3. 把要用的模型包解压到 `models/`
 4. 运行 `gopaz.exe`，浏览器会打开 `http://127.0.0.1:8765`
 
-选择视频、模型和设置后开始处理。**Preview** 会从当前播放位置渲染一小段，**Logs** 查看实时日志。
+选择视频、模型和设置后开始处理。**Preview** 会从当前播放位置渲染一小段，旁边的 **Preview length** 可选 2、10、20 或 30 秒；**Logs** 查看实时日志。
 
 ## 使用
 
@@ -182,7 +182,7 @@ Proteus 参数是 `--deblur`、`--denoise`、`--detail`、`--dehalo`、`--sharpe
 |---|---|---|
 | `saveState` | `true` | 是否持久化 UI 状态 |
 | `restoreVideo` | `true` | 启动时自动加载上次的视频 |
-| `previewDuration` | `2` | Preview 处理的源视频秒数 |
+| `previewDuration` | `2` | UI 上次选择的预览长度（源视频 2、10、20 或 30 秒） |
 | `port` | `8765` | Web 端口；`--port` 优先 |
 
 `state` 保存当前模型、后端和设备、编码器、输出选项、语言、每个模型各自的参数，以及日志面板的开关。日常使用直接操作界面即可，不需要手改。

@@ -22,43 +22,44 @@ import (
 )
 
 type jobRequest struct {
-	Input          string             `json:"input"`
-	OutputDir      string             `json:"outputDir"`
-	OutputName     string             `json:"outputName"`
-	Mode           string             `json:"mode"`
-	Model          string             `json:"model"`
-	Scale          int                `json:"scale"`
-	Width          int                `json:"width"`
-	Height         int                `json:"height"`
-	Factor         int                `json:"factor"`
-	Params         map[string]float64 `json:"params"`
-	Encoder        string             `json:"encoder"`
-	Container      string             `json:"container"`
-	Quality        string             `json:"quality"`
-	RateControl    string             `json:"rateControl"`
-	Bitrate        int                `json:"bitrate"`
-	QP             int                `json:"qp"`
-	Instances      int                `json:"instances"`
-	AudioCodec     string             `json:"audioCodec"`
-	AudioBitrate   int                `json:"audioBitrate"`
-	GPU            int                `json:"gpu"`
-	Provider       string             `json:"provider"`
-	Device         string             `json:"device"`
-	VideoDevice    string             `json:"videoDevice"`
-	Auto           bool               `json:"auto"`
-	Threads        int                `json:"threads"`
-	Workers        int                `json:"workers"`
-	VramGB         float64            `json:"vram"`
-	DeviceVRAMGB   float64            `json:"gpuVram"`
-	Overlap        int                `json:"overlap"`
-	KColor         bool               `json:"kcolor"`
-	SceneThreshold float64            `json:"sceneThreshold"`
-	StartFrame     int                `json:"startFrame"`
-	EndFrame       int                `json:"endFrame"`
-	Sensitivity    int                `json:"sensitivity"`
-	RDT            float64            `json:"rdt"`
-	Preview        bool               `json:"preview"`
-	PreviewStart   float64            `json:"previewStart"`
+	Input           string             `json:"input"`
+	OutputDir       string             `json:"outputDir"`
+	OutputName      string             `json:"outputName"`
+	Mode            string             `json:"mode"`
+	Model           string             `json:"model"`
+	Scale           int                `json:"scale"`
+	Width           int                `json:"width"`
+	Height          int                `json:"height"`
+	Factor          int                `json:"factor"`
+	Params          map[string]float64 `json:"params"`
+	Encoder         string             `json:"encoder"`
+	Container       string             `json:"container"`
+	Quality         string             `json:"quality"`
+	RateControl     string             `json:"rateControl"`
+	Bitrate         int                `json:"bitrate"`
+	QP              int                `json:"qp"`
+	Instances       int                `json:"instances"`
+	AudioCodec      string             `json:"audioCodec"`
+	AudioBitrate    int                `json:"audioBitrate"`
+	GPU             int                `json:"gpu"`
+	Provider        string             `json:"provider"`
+	Device          string             `json:"device"`
+	VideoDevice     string             `json:"videoDevice"`
+	Auto            bool               `json:"auto"`
+	Threads         int                `json:"threads"`
+	Workers         int                `json:"workers"`
+	VramGB          float64            `json:"vram"`
+	DeviceVRAMGB    float64            `json:"gpuVram"`
+	Overlap         int                `json:"overlap"`
+	KColor          bool               `json:"kcolor"`
+	SceneThreshold  float64            `json:"sceneThreshold"`
+	StartFrame      int                `json:"startFrame"`
+	EndFrame        int                `json:"endFrame"`
+	Sensitivity     int                `json:"sensitivity"`
+	RDT             float64            `json:"rdt"`
+	Preview         bool               `json:"preview"`
+	PreviewStart    float64            `json:"previewStart"`
+	PreviewDuration float64            `json:"previewDuration"`
 }
 
 func defaultJobRequest() jobRequest {
@@ -330,10 +331,7 @@ func planPreview(req *jobRequest) (*jobPlan, error) {
 	if info.Frames <= 0 || info.FPS <= 0 {
 		return nil, errors.New("cannot determine frame count for preview")
 	}
-	seconds := loadAppConfig().PreviewDuration
-	if seconds <= 0 {
-		seconds = 2
-	}
+	seconds := previewSeconds(req)
 	span := max(1, int(math.Round(seconds*info.FPS)))
 	span = min(span, info.Frames)
 	start := int(math.Round(req.PreviewStart * info.FPS))
@@ -373,6 +371,17 @@ func planPreview(req *jobRequest) (*jobPlan, error) {
 		plan.PreviewDuration = plan.PreviewSourceDuration
 	}
 	return plan, nil
+}
+
+// previewSeconds picks the preview length from the request, then from config.
+func previewSeconds(req *jobRequest) float64 {
+	if req.PreviewDuration > 0 {
+		return req.PreviewDuration
+	}
+	if seconds := loadAppConfig().PreviewDuration; seconds > 0 {
+		return seconds
+	}
+	return 2
 }
 
 // defaultEncoder selects NVENC when a probe encode succeeds and falls back to

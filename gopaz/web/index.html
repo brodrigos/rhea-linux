@@ -197,6 +197,15 @@
       </div>
       <div class="task-actions">
         <button class="ghost" id="logButton">Logs</button>
+        <label class="preview-length" data-i18n-title="task.previewLength" title="Preview length">
+          <span data-i18n="task.previewLength">Preview length</span>
+          <select id="previewDurationSelect">
+            <option value="2">2s</option>
+            <option value="10">10s</option>
+            <option value="20">20s</option>
+            <option value="30">30s</option>
+          </select>
+        </label>
         <button class="ghost" id="previewButton" data-i18n="task.preview" disabled>Preview</button>
         <button class="ghost danger" id="cancelButton" data-i18n="task.cancel" hidden>Cancel</button>
         <button class="ghost" id="revealButton" data-i18n="task.reveal" hidden>Open output location</button>

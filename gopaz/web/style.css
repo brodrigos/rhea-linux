@@ -1113,6 +1113,28 @@ input[type="range"]::-moz-range-thumb {
   gap: 6px;
 }
 
+.preview-length {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.preview-length select {
+  width: 62px;
+  height: 30px;
+  padding: 0 20px 0 8px;
+  background-position: calc(100% - 11px) 13px, calc(100% - 6px) 13px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0;
+}
+
 .boot {
   position: fixed;
   inset: 0;

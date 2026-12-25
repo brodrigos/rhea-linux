@@ -70,13 +70,20 @@ int gopaz_run_window(const char *url, const char *icon_path) {
 	g_signal_connect(gopaz_window, "destroy", G_CALLBACK(gopaz_on_destroy), NULL);
 	g_signal_connect(gopaz_window, "key-press-event", G_CALLBACK(gopaz_on_key), NULL);
 
-	GtkWidget *view = webkit_web_view_new();
-	WebKitSettings *settings = webkit_web_view_get_settings(WEBKIT_WEB_VIEW(view));
+	WebKitSettings *settings = webkit_settings_new();
 	webkit_settings_set_media_playback_requires_user_gesture(settings, FALSE);
 	webkit_settings_set_enable_developer_extras(settings, FALSE);
 	if (g_getenv("GOPAZ_DEBUG") != NULL) {
 		webkit_settings_set_enable_write_console_messages_to_stdout(settings, TRUE);
 	}
+	// Allow both compare videos to play without a fresh user gesture: WebKitGTK
+	// pauses or rejects the original video after a preview without this.
+	WebKitWebsitePolicies *policies = webkit_website_policies_new_with_policies(
+		"autoplay", WEBKIT_AUTOPLAY_ALLOW, NULL);
+	GtkWidget *view = GTK_WIDGET(g_object_new(WEBKIT_TYPE_WEB_VIEW,
+		"settings", settings, "website-policies", policies, NULL));
+	g_object_unref(settings);
+	g_object_unref(policies);
 	gtk_container_add(GTK_CONTAINER(gopaz_window), view);
 	webkit_web_view_load_uri(WEBKIT_WEB_VIEW(view), url);
 	gtk_widget_show_all(gopaz_window);

@@ -52,6 +52,21 @@ func TestSaveAppStateRespectsFlag(t *testing.T) {
 	}
 }
 
+func TestSaveAppStatePersistsPreviewDuration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("GOPAZ_CONFIG", path)
+	loadAppConfig()
+	saveAppState(AppState{Model: "proteus", PreviewDuration: 20})
+	cfg := loadAppConfig()
+	if cfg.State.PreviewDuration != 20 || cfg.PreviewDuration != 20 {
+		t.Fatalf("preview duration not persisted: top=%v state=%v", cfg.PreviewDuration, cfg.State.PreviewDuration)
+	}
+	saveAppState(AppState{Model: "proteus"})
+	if got := loadAppConfig().PreviewDuration; got != 20 {
+		t.Fatalf("preview duration reset to %v", got)
+	}
+}
+
 func TestSaveAppStateModelParams(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("GOPAZ_CONFIG", path)

@@ -60,6 +60,25 @@ func TestOutputTags(t *testing.T) {
 	}
 }
 
+func TestPreviewSeconds(t *testing.T) {
+	t.Setenv("GOPAZ_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	if got := previewSeconds(&jobRequest{}); got != 2 {
+		t.Fatalf("default previewSeconds = %v, want 2", got)
+	}
+	for _, seconds := range []float64{2, 10, 20, 30} {
+		if got := previewSeconds(&jobRequest{PreviewDuration: seconds}); got != seconds {
+			t.Fatalf("request previewSeconds(%v) = %v", seconds, got)
+		}
+	}
+	saveAppState(AppState{Model: "proteus", PreviewDuration: 30})
+	if got := previewSeconds(&jobRequest{}); got != 30 {
+		t.Fatalf("config previewSeconds = %v, want 30", got)
+	}
+	if got := previewSeconds(&jobRequest{PreviewDuration: 10}); got != 10 {
+		t.Fatalf("request must override config: got %v, want 10", got)
+	}
+}
+
 func TestResetPreviewCache(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("GOPAZ_CACHE_DIR", root)

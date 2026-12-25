@@ -10,45 +10,46 @@ import (
 
 // AppState holds the persisted UI selections.
 type AppState struct {
-	Lang           string                        `json:"lang"`
-	Input          string                        `json:"input"`
-	OutputDir      string                        `json:"outputDir"`
-	OutputName     string                        `json:"outputName"`
-	CustomName     bool                          `json:"customName"`
-	Mode           string                        `json:"mode"`
-	Model          string                        `json:"model"`
-	Scale          int                           `json:"scale"`
-	Width          int                           `json:"width"`
-	Height         int                           `json:"height"`
-	Factor         int                           `json:"factor"`
-	Params         map[string]float64            `json:"params"`
-	ModelParams    map[string]map[string]float64 `json:"modelParams"`
-	Provider       string                        `json:"provider"`
-	Device         string                        `json:"device"`
-	VideoDevice    string                        `json:"videoDevice"`
-	GPU            int                           `json:"gpu"`
-	Encoder        string                        `json:"encoder"`
-	Container      string                        `json:"container"`
-	Quality        string                        `json:"quality"`
-	RateControl    string                        `json:"rateControl"`
-	Bitrate        int                           `json:"bitrate"`
-	QP             int                           `json:"qp"`
-	AudioCodec     string                        `json:"audioCodec"`
-	AudioBitrate   int                           `json:"audioBitrate"`
-	Threads        int                           `json:"threads"`
-	Workers        int                           `json:"workers"`
-	VramGB         float64                       `json:"vram"`
-	DeviceVRAMGB   float64                       `json:"gpuVram"`
-	Overlap        int                           `json:"overlap"`
-	KColor         int                           `json:"kcolor"`
-	Auto           bool                          `json:"auto"`
-	SceneThreshold float64                       `json:"sceneThreshold"`
-	StartFrame     int                           `json:"startFrame"`
-	EndFrame       int                           `json:"endFrame"`
-	Instances      int                           `json:"instances"`
-	Sensitivity    int                           `json:"sensitivity"`
-	RDT            float64                       `json:"rdt"`
-	LogOpen        bool                          `json:"logOpen"`
+	Lang            string                        `json:"lang"`
+	Input           string                        `json:"input"`
+	OutputDir       string                        `json:"outputDir"`
+	OutputName      string                        `json:"outputName"`
+	CustomName      bool                          `json:"customName"`
+	Mode            string                        `json:"mode"`
+	Model           string                        `json:"model"`
+	Scale           int                           `json:"scale"`
+	Width           int                           `json:"width"`
+	Height          int                           `json:"height"`
+	Factor          int                           `json:"factor"`
+	Params          map[string]float64            `json:"params"`
+	ModelParams     map[string]map[string]float64 `json:"modelParams"`
+	Provider        string                        `json:"provider"`
+	Device          string                        `json:"device"`
+	VideoDevice     string                        `json:"videoDevice"`
+	GPU             int                           `json:"gpu"`
+	Encoder         string                        `json:"encoder"`
+	Container       string                        `json:"container"`
+	Quality         string                        `json:"quality"`
+	RateControl     string                        `json:"rateControl"`
+	Bitrate         int                           `json:"bitrate"`
+	QP              int                           `json:"qp"`
+	AudioCodec      string                        `json:"audioCodec"`
+	AudioBitrate    int                           `json:"audioBitrate"`
+	Threads         int                           `json:"threads"`
+	Workers         int                           `json:"workers"`
+	VramGB          float64                       `json:"vram"`
+	DeviceVRAMGB    float64                       `json:"gpuVram"`
+	Overlap         int                           `json:"overlap"`
+	KColor          int                           `json:"kcolor"`
+	Auto            bool                          `json:"auto"`
+	SceneThreshold  float64                       `json:"sceneThreshold"`
+	StartFrame      int                           `json:"startFrame"`
+	EndFrame        int                           `json:"endFrame"`
+	Instances       int                           `json:"instances"`
+	Sensitivity     int                           `json:"sensitivity"`
+	RDT             float64                       `json:"rdt"`
+	PreviewDuration float64                       `json:"previewDuration"`
+	LogOpen         bool                          `json:"logOpen"`
 }
 
 // AppConfig is the persistent application configuration stored in config.json
@@ -119,6 +120,9 @@ func saveAppState(st AppState) {
 	}
 	if !cfg.SaveState {
 		return
+	}
+	if st.PreviewDuration > 0 {
+		cfg.PreviewDuration = st.PreviewDuration
 	}
 	cfg.State = st
 	writeAppConfigLocked(cfg)

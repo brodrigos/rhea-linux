@@ -1,6 +1,6 @@
 # Rhea-Linux — Status do port
 
-Última atualização: 2026-12-25 (v0.3.1: preview com seek rápido, GridSample na GPU, loops CPU paralelos e workers automáticos por VRAM livre)
+Última atualização: 2026-12-25 (v0.3.2: preview em 2/10/20/30 s e correção do flicker do vídeo original após o preview)
 
 ## Ambiente
 - **Host**: Linux, RTX 3070 Ti 8 GB, driver 620.85.02
@@ -31,6 +31,27 @@
 12. `gopaz devices` no Linux mostra `(NVIDIA driver (nvcuda.dll) not found)`: `cudadev_other.go` retorna `nil` e a mensagem em `main.go:342` é fixa do Windows. Só cosmético — a inferência CUDA funciona com `--provider cuda`.
 
 ## Alterações no código
+
+### Rodada 2026-12-25 (v0.3.2 — preview em 2/10/20/30 s e correção do flicker)
+| Arquivo | Mudança |
+|---|---|
+| `config.go` | `AppState.PreviewDuration` (`state.previewDuration`); `saveAppState` sincroniza com o `previewDuration` de topo |
+| `jobs.go` | `jobRequest.PreviewDuration`; `previewSeconds(req)` usa o valor do request, senão o config, senão 2 s |
+| `desktop_gtk_linux.go` | `WebKitWebView` criada com `WebKitWebsitePolicies` `autoplay=WEBKIT_AUTOPLAY_ALLOW` — o WebKitGTK 2.54 rejeitava/pausava `videoOriginal.play()` após o preview (`NotAllowedError`), deixando o original parado e sendo reposicionado por seek (flicker) |
+| `web/index.html`, `web/app.js`, `web/style.css` | Seletor "Preview length" (2s/10s/20s/30s) na taskbar, persistido em `state.previewDuration`; `buildRequest`/`buildSettings`/`applySettings`; player usa `playSafe`, `resetFrameTime` após seeks, `pausePlayback` quando o autoplay é bloqueado (não deixa vídeo pausado sendo sincronizado), limiar de seek do slave ≥0,2 s e frame step pela taxa real do vídeo (rVFC do WebKitGTK variava o step e causava seeks repetidos) |
+| `config_test.go`, `jobs_test.go` | Testes de persistência do `previewDuration` e de `previewSeconds` (request > config > 2 s) |
+| `README.md`, `README_CN.md`, `ARCHITECTURE.md` | Documentação do seletor de duração do preview |
+| `main.go`, `packaging/build-appimage.sh`, `README.md`, `README_CN.md` | Versão `v0.3.2` e nome do AppImage |
+
+**AppImage v0.3.2** (`dist/Gopaz-v0.3.2-x86_64.AppImage`, 181.860.856 bytes, 174 MiB, sha256 `f19e1e678f931818d878f22c6d4bafae1878f72a9777ab58fbb99fac475cfb4a`).
+
+**Validação v0.3.2 (2026-12-25):**
+- [x] `CGO_ENABLED=0 go test -count=1 ./...` verde; `node --check gopaz/web/app.js` OK; AppImage (`-tags desktop`) gerado com exit 0
+- [x] WebKitGTK real (janela 1400x900 sob Xvfb): fluxo real do botão Preview (clipe de teste 2 s/50 frames, job concluído em 10,4 s) — original e processado tocam juntos em divider; o loop alinha os dois com um seek cada; a troca para Original mantém o original tocando (sem `play-err`); seeks só no alinhamento inicial, loop e troca de modo
+- [x] Seletor da UI: opções 2/10/20/30; config antigo sem `state.previewDuration` carrega em 2 s; escolha de 10 s persiste em `state.previewDuration` e no `previewDuration` de topo
+- [x] Backend/servidor: preview pedido com 20 s → 20,000 s (500 frames); pedido sem duração usando config 10 s → 10,000 s (250 frames, `5.00s-15.00s`); pedido de 30 s perto do fim → limitado a `2.00s-32.00s` (30,000 s, 750 frames)
+- [x] AppImage v0.3.2: `-v` → `gopaz v0.3.2`; binário linka `webkit_website_policies_new_with_policies`; servidor headless com `/api/config` `version: v0.3.2`, HTML com seletor 2/10/20/30, `app.js` com `playSafe`/`resetFrameTime`/`compareMode`; preview real de 10 s pelo AppImage (`previewStart=5`) → `5.00s-15.00s`, 10,000 s, 250 frames (CUDA/Rhea 2x)
+- [ ] Não testado: janela nativa do AppImage v0.3.2 sob Xvfb (Xvfb não está instalado no host; a janela desktop foi testada com o build desktop e o WebKitGTK 2.54.5 do host, mesma versão empacotada)
 
 ### Rodada 2026-12-25 (v0.3.1 — desempenho, preview e GridSample na GPU)
 | Arquivo | Mudança |
@@ -149,7 +170,7 @@ Validação: `go build` + `go test ./...` verdes; NVENC default → HEVC Main OK
   - **PSNR CPU vs CUDA (FFV1 lossless)**: manual **68,2 dB** médio (y 68,2; min 67,7; max 68,5); auto **67,1 dB** (min 66,6). CUDA ≈ CPU (só arredondamento fp16).
 - [x] **Rhea XL em CUDA** (mesmo clipe, tile 352x256, `-vram 4`, EXIT 0):
   - params 50, FFV1: **5 s** (CPU: 17 s); `-auto`: **3 s** (CPU: 17 s)
-  - **PSNR CPU vs CUDA**: manual **61,4 dB** médio (min 58,9); auto **62,7 dB** (min 60,3); auto vs manual 42,9 dB
+  - **PSNR CPU vs CUDA**: manual **61,4 dB** médio (min 58,9); auto **62,7 dB** médio (min 60,3); auto vs manual 42,9 dB
 - [x] **Multi-tile CUDA 720p**: clipe sintético 1280x720, 4 frames, 30 fps (`testsrc2`), saída 5120x2880, tile 672x384, `-vram` auto, FFV1, EXIT 0:
   - Rhea: **13 s**; Rhea XL: **14 s**; pico de VRAM do processo ≈ 2,2 GB (total GPU 5037 MiB); 4 frames cada.
 - [x] Logs de debug (`GOPAZ_DEBUG=1`): `onnxruntime: .../runtime/NVIDIA/CUDA/libonnxruntime.so (cuda)`, `CUDAExecutionProvider` ativo no grafo; apenas avisos informativos de constant folding/Memcpy nodes.
@@ -162,7 +183,14 @@ Validação: `go build` + `go test ./...` verdes; NVENC default → HEVC Main OK
 - Logs: `rhea-*.log` (inclui `rhea-cuda-debug.log` com providers ORT e `rhea-cuda-deflt.log` com o erro do encoder default)
 - Obs.: o aviso `audio mux failed` é esperado nos clipes de teste (sem faixa de áudio).
 
-## Instalação no desktop (`~/Applications/Gopaz`) — AppImage v0.3.1 (2026-12-25)
+## Instalação no desktop (`~/Applications/Gopaz`) — AppImage v0.3.2 (2026-12-25)
+
+- `Gopaz.AppImage` substituído pelo `dist/Gopaz-v0.3.2-x86_64.AppImage` (181.860.856 bytes, 174 MiB, sha256 `f19e1e678f931818d878f22c6d4bafae1878f72a9777ab58fbb99fac475cfb4a`) via arquivo temporário + `mv` atômico (0755); o v0.3.1 ficou preservado em `Gopaz.AppImage.v0.3.1` (sha256 `56a6ea1f…`). Nenhum processo do Gopaz estava em execução na troca.
+- Launcher `~/Applications/Gopaz/gopaz` mantido; verificado `~/Applications/Gopaz/gopaz -v` → `gopaz v0.3.2`.
+- Servidor headless do AppImage instalado (config/cache temporários, runtime CUDA e modelos de `~/Applications/Gopaz` detectados pelo AppRun): `/api/config` → `version: v0.3.2`, `providers: cpu, cuda (RTX 3070 Ti)`, seletor 2/10/20/30 no HTML; preview real de 2 s (`previewStart=3`, Rhea 2x/CUDA) → `3.00s-5.00s`, 50 frames, 2,000 s, job `done` em 14,2 s. A janela nativa do AppImage não foi aberta sob Xvfb nesta rodada (Xvfb não instalado no host).
+- Release `v0.3.2` publicada em `brodrigos/rhea-linux` com o asset `Gopaz-v0.3.2-x86_64.AppImage`; o updater do AppImage passa a reconhecê-la como versão atual.
+
+## Instalação anterior (`~/Applications/Gopaz`) — AppImage v0.3.1 (2026-12-25)
 
 - `dist/Gopaz-v0.3.1-x86_64.AppImage` (181.860.856 bytes, sha256 `56a6ea1fe93251887efaf48dc1c16b2d188ec8512d231a3ce64de7b89fa0fa08`) instalado em `~/Applications/Gopaz/Gopaz.AppImage` (0755); a versão anterior ficou preservada em `Gopaz.AppImage.v0.3.0`.
 - Launcher `~/Applications/Gopaz/gopaz` mantido (sem mudanças). Verificado: `~/Applications/Gopaz/gopaz -v` → `gopaz v0.3.1`; upscale de range 2–3 com Rhea/CUDA (320x240) pelo launcher → 2 frames, exit 0.
