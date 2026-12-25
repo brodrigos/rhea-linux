@@ -75,3 +75,76 @@ func TestDuplicateRatio(t *testing.T) {
 		t.Fatalf("size mismatch ratio = %v, want 1", got)
 	}
 }
+
+// TestExtractTileReference compares the optimized tile copy with clamped pixel
+// replication, including tiles that extend beyond the frame edges.
+func TestExtractTileReference(t *testing.T) {
+	f := NewFrame(17, 13)
+	for i := range f.Data {
+		f.Data[i] = float32(i%97) / 97
+	}
+	cases := []struct{ x, y, tw, th int }{
+		{0, 0, 8, 6}, {5, 3, 10, 7}, {-3, -2, 9, 8}, {12, 9, 10, 8},
+	}
+	for _, c := range cases {
+		got := f.ExtractTile(c.x, c.y, c.tw, c.th)
+		for j := range c.th {
+			sy := clampInt(c.y+j, 0, f.H-1)
+			for i := range c.tw {
+				sx := clampInt(c.x+i, 0, f.W-1)
+				for ch := range 3 {
+					want := f.Data[(sy*f.W+sx)*3+ch]
+					if have := got.Data[(j*c.tw+i)*3+ch]; have != want {
+						t.Fatalf("tile %+v pixel (%d,%d) ch %d = %v, want %v", c, i, j, ch, have, want)
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestAddWeightedTileReference compares the parallel accumulation with the
+// scalar reference, including coordinates that clip at the canvas edges.
+func TestAddWeightedTileReference(t *testing.T) {
+	canvas := NewFrame(23, 19)
+	for i := range canvas.Data {
+		canvas.Data[i] = float32(i%13) / 13
+	}
+	tile := NewFrame(11, 9)
+	for i := range tile.Data {
+		tile.Data[i] = float32(i%17) / 17
+	}
+	weight := make([]float32, 11*9)
+	for i := range weight {
+		weight[i] = float32(i%7) / 7
+	}
+	for _, off := range [][2]int{{2, 3}, {-4, 5}, {15, 12}} {
+		ox, oy := off[0], off[1]
+		got := canvas.Clone()
+		want := canvas.Clone()
+		for j := 0; j < tile.H; j++ {
+			dy := oy + j
+			if dy < 0 || dy >= want.H {
+				continue
+			}
+			for i := 0; i < tile.W; i++ {
+				dx := ox + i
+				if dx < 0 || dx >= want.W {
+					continue
+				}
+				w := weight[j*tile.W+i]
+				ti := (j*tile.W + i) * 3
+				ci := (dy*want.W + dx) * 3
+				want.Data[ci] += tile.Data[ti] * w
+				want.Data[ci+1] += tile.Data[ti+1] * w
+				want.Data[ci+2] += tile.Data[ti+2] * w
+			}
+		}
+		addWeightedTile(got, tile, weight, ox, oy)
+		for i := range want.Data {
+			if got.Data[i] != want.Data[i] {
+				t.Fatalf("offset %v value %d = %v, want %v", off, i, got.Data[i], want.Data[i])
+			}
+		}
+	}
+}

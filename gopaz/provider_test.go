@@ -199,3 +199,23 @@ func TestProviderDefaultWorkers(t *testing.T) {
 		}
 	}
 }
+
+// TestAutoWorkerCount checks the free-VRAM guard for automatic workers.
+func TestAutoWorkerCount(t *testing.T) {
+	cases := []struct {
+		kind   Kind
+		freeGB float64
+		want   int
+	}{
+		{KindEnhance, 0, 2},
+		{KindEnhance, 4.4, 1},
+		{KindEnhance, 6.0, 2},
+		{KindInterp, 8.0, 1},
+		{KindInterp, 12.0, 2},
+	}
+	for _, c := range cases {
+		if got := autoWorkerCount(c.kind, c.freeGB); got != c.want {
+			t.Errorf("autoWorkerCount(%v, %.1f) = %d, want %d", c.kind, c.freeGB, got, c.want)
+		}
+	}
+}
