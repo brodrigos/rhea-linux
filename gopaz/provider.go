@@ -69,6 +69,24 @@ func providerDefaultWorkers(p Provider, kind Kind, device string) int {
 	return 4
 }
 
+// autoWorkersNeedFreeGB returns the free VRAM required to use two automatic
+// workers. Two enhancement sessions need less memory than other providers.
+func autoWorkersNeedFreeGB(k Kind) float64 {
+	if k == KindEnhance {
+		return 6.0
+	}
+	return 12.0
+}
+
+// autoWorkerCount picks the automatic worker count from free GPU memory.
+// freeGB <= 0 means the free memory could not be measured.
+func autoWorkerCount(k Kind, freeGB float64) int {
+	if freeGB > 0 && freeGB < autoWorkersNeedFreeGB(k) {
+		return 1
+	}
+	return 2
+}
+
 // deviceIndex parses a non-negative numeric device index; empty means 0.
 func deviceIndex(value string) (int, error) {
 	value = strings.TrimSpace(value)

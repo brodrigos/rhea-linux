@@ -62,7 +62,7 @@ func newEnhancePlan(fw, fh, tw, th, scale, overlap int) *enhancePlan {
 				if dx >= p.outW {
 					break
 				}
-				p.inv[dy*p.outW+dx] += p.weight[j*tileW+i]
+				p.inv[dy*p.outW+dx] += p.weight[j*tileW+i] 
 			}
 		}
 	}
@@ -78,24 +78,31 @@ func newEnhancePlan(fw, fh, tw, th, scale, overlap int) *enhancePlan {
 
 // addWeightedTile accumulates an output tile into the canvas with precomputed weights.
 func addWeightedTile(canvas, tile *Frame, weight []float32, ox, oy int) {
-	for j := 0; j < tile.H; j++ {
-		dy := oy + j
-		if dy < 0 || dy >= canvas.H {
-			continue
-		}
-		for i := 0; i < tile.W; i++ {
-			dx := ox + i
-			if dx < 0 || dx >= canvas.W {
-				continue
-			}
-			w := weight[j*tile.W+i]
-			ti := (j*tile.W + i) * 3
-			ci := (dy*canvas.W + dx) * 3
-			canvas.Data[ci] += tile.Data[ti] * w
-			canvas.Data[ci+1] += tile.Data[ti+1] * w
-			canvas.Data[ci+2] += tile.Data[ti+2] * w
-		}
+	x0 := max(0, -ox)
+	x1 := min(tile.W, canvas.W-ox)
+	y0 := max(0, -oy)
+	y1 := min(tile.H, canvas.H-oy)
+	if x0 >= x1 || y0 >= y1 {
+		return
 	}
+	width := x1 - x0
+	parallelRows(y1-y0, func(s, e int) {
+		for jj := s; jj < e; jj++ {
+			j := y0 + jj
+			dy := oy + j
+			wi := j*tile.W + x0
+			ti := (j*tile.W + x0) * 3
+			ci := (dy*canvas.W + ox + x0) * 3
+			for k := 0; k < width; k++ {
+				w := weight[wi+k]
+				canvas.Data[ci] += tile.Data[ti] * w
+				canvas.Data[ci+1] += tile.Data[ti+1] * w
+				canvas.Data[ci+2] += tile.Data[ti+2] * w
+				ti += 3
+				ci += 3
+			}
+		}
+	})
 }
 
 // normalizeCanvasInv normalizes the canvas with precomputed inverse weights.

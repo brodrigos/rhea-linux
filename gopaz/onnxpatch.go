@@ -249,6 +249,162 @@ func valueInfoNameType(vi []byte) (string, int, bool) {
 	return name, 0, false
 }
 
+// nodeStringAttr returns a string attribute from a NodeProto field list.
+func nodeStringAttr(nf []pbField, name string) (string, bool) {
+	for _, f := range nf {
+		if f.num != 5 || f.wire != 2 {
+			continue
+		}
+		af, err := parseFields(f.raw)
+		if err != nil {
+			continue
+		}
+		if nm, _ := strField(af, 1); nm == name {
+			return strField(af, 4)
+		}
+	}
+	return "", false
+}
+
+// PatchGridSampleFp32 rewrites fp16 GridSample nodes to run in fp32 so the CUDA
+// execution provider can execute them instead of falling back to CPU. Only the
+// bilinear mode with zeros or border padding is patched, which is what the CUDA
+// kernel supports. The CPU fallback already computed in fp32 with casts around
+// the node, so the output values keep the same precision.
+func PatchGridSampleFp32(model []byte) ([]byte, bool, error) {
+	mf, err := parseFields(model)
+	if err != nil {
+		return nil, false, err
+	}
+	gi := -1
+	for i, f := range mf {
+		if f.num == 7 && f.wire == 2 {
+			gi = i
+			break
+		}
+	}
+	if gi < 0 {
+		return nil, false, errors.New("onnxpatch: graph field not found")
+	}
+	gf, err := parseFields(mf[gi].raw)
+	if err != nil {
+		return nil, false, err
+	}
+	nameType := make(map[string]int)
+	for _, f := range gf {
+		if f.num == 11 || f.num == 12 || f.num == 13 {
+			if nm, et, ok := valueInfoNameType(f.raw); ok {
+				nameType[nm] = et
+			}
+		}
+	}
+	var newGraph []pbField
+	count := 0
+	idx := 0
+	for _, f := range gf {
+		if f.num != 1 || f.wire != 2 {
+			newGraph = append(newGraph, f)
+			continue
+		}
+		idx++
+		nf, err := parseFields(f.raw)
+		if err != nil {
+			return nil, false, err
+		}
+		op, _ := strField(nf, 4)
+		if op != "GridSample" {
+			newGraph = append(newGraph, f)
+			continue
+		}
+		var ins []string
+		for _, x := range nf {
+			if x.num == 1 {
+				ins = append(ins, string(x.raw))
+			}
+		}
+		out, okOut := strField(nf, 2)
+		if len(ins) < 2 || !okOut {
+			newGraph = append(newGraph, f)
+			continue
+		}
+		x16 := nameType[ins[0]] == wdFloat16
+		g16 := nameType[ins[1]] == wdFloat16
+		if !x16 && !g16 {
+			newGraph = append(newGraph, f)
+			continue
+		}
+		mode := "bilinear"
+		if v, ok := nodeStringAttr(nf, "mode"); ok {
+			mode = v
+		}
+		padding := "zeros"
+		if v, ok := nodeStringAttr(nf, "padding_mode"); ok {
+			padding = v
+		}
+		if mode != "bilinear" || (padding != "zeros" && padding != "border") {
+			newGraph = append(newGraph, f)
+			continue
+		}
+		xIn, gIn, outIn := ins[0], ins[1], out
+		var pre []pbField
+		if x16 {
+			x32 := fmt.Sprintf("%s__gsf32_%d", ins[0], idx)
+			cx, err := buildCastNode(ins[0], x32, wdFloat)
+			if err != nil {
+				return nil, false, err
+			}
+			pre = append(pre, pbField{1, 2, cx})
+			xIn = x32
+		}
+		if g16 {
+			g32 := fmt.Sprintf("%s__gsf32_%d", ins[1], idx)
+			cg, err := buildCastNode(ins[1], g32, wdFloat)
+			if err != nil {
+				return nil, false, err
+			}
+			pre = append(pre, pbField{1, 2, cg})
+			gIn = g32
+		}
+		var co []byte
+		if x16 {
+			o32 := fmt.Sprintf("%s__gsf32_%d", out, idx)
+			co, err = buildCastNode(o32, out, wdFloat16)
+			if err != nil {
+				return nil, false, err
+			}
+			outIn = o32
+		}
+		mod := copyFields(nf)
+		ic, oc := 0, 0
+		for j := range mod {
+			if mod[j].num == 1 {
+				switch ic {
+				case 0:
+					mod[j].raw = []byte(xIn)
+				case 1:
+					mod[j].raw = []byte(gIn)
+				}
+				ic++
+			}
+			if mod[j].num == 2 && oc == 0 {
+				mod[j].raw = []byte(outIn)
+				oc++
+			}
+		}
+		newGraph = append(newGraph, pre...)
+		newGraph = append(newGraph, pbField{1, 2, writeFields(mod)})
+		if co != nil {
+			newGraph = append(newGraph, pbField{1, 2, co})
+		}
+		count++
+	}
+	if count == 0 {
+		return nil, false, nil
+	}
+	mf[gi].raw = writeFields(newGraph)
+	return writeFields(mf), true, nil
+}
+
 // PatchOutputFp16 rewrites the final Cast before a graph output to fp16 and
 // updates the declared output type.
 func PatchOutputFp16(model []byte) ([]byte, bool, error) {

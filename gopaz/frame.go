@@ -71,17 +71,31 @@ func (f *Frame) Clone() *Frame {
 // ExtractTile extracts a tile in input frame space, replicating edge pixels when
 // the coordinates fall outside the frame.
 func (f *Frame) ExtractTile(x, y, tw, th int) *Frame {
-	t := NewFrame(tw, th)
+	t := &Frame{W: tw, H: th, Data: make([]float32, tw*th*3)}
+	if x >= 0 && y >= 0 && x+tw <= f.W && y+th <= f.H {
+		parallelRows(th, func(js, je int) {
+			for j := js; j < je; j++ {
+				si := ((y+j)*f.W + x) * 3
+				di := j * tw * 3
+				copy(t.Data[di:di+tw*3], f.Data[si:si+tw*3])
+			}
+		})
+		return t
+	}
+	xs := make([]int, tw)
+	for i := range tw {
+		xs[i] = clampInt(x+i, 0, f.W-1) * 3
+	}
 	parallelRows(th, func(js, je int) {
 		for j := js; j < je; j++ {
 			sy := clampInt(y+j, 0, f.H-1)
-			for i := range tw {
-				sx := clampInt(x+i, 0, f.W-1)
-				si := (sy*f.W + sx) * 3
-				di := (j*tw + i) * 3
-				t.Data[di] = f.Data[si]
-				t.Data[di+1] = f.Data[si+1]
-				t.Data[di+2] = f.Data[si+2]
+			row := f.Data[sy*f.W*3:]
+			base := j * tw * 3
+			for i, sx := range xs {
+				di := base + i*3
+				t.Data[di] = row[sx]
+				t.Data[di+1] = row[sx+1]
+				t.Data[di+2] = row[sx+2]
 			}
 		}
 	})

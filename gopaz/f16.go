@@ -47,9 +47,17 @@ func f16tof32(h uint16) float32 {
 // f32SliceToF16 converts a float32 slice to half-precision bit patterns.
 func f32SliceToF16(s []float32) []uint16 {
 	out := make([]uint16, len(s))
-	for i, v := range s {
-		out[i] = f32tof16(v)
+	if len(s) < 4096 {
+		for i, v := range s {
+			out[i] = f32tof16(v)
+		}
+		return out
 	}
+	parallelRows(len(s), func(start, end int) {
+		for i := start; i < end; i++ {
+			out[i] = f32tof16(s[i])
+		}
+	})
 	return out
 }
 
