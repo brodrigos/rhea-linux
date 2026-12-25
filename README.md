@@ -45,11 +45,11 @@ Gopaz implements these nine models. Other Topaz models such as Iris, Theia and A
 
 ### Linux AppImage (fork)
 
-Download `Gopaz-v0.3.0-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
+Download `Gopaz-v0.3.1-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
 
 ```bash
-chmod +x Gopaz-v0.3.0-x86_64.AppImage
-./Gopaz-v0.3.0-x86_64.AppImage
+chmod +x Gopaz-v0.3.1-x86_64.AppImage
+./Gopaz-v0.3.1-x86_64.AppImage
 ```
 
 It opens a native desktop window (GTK3 + WebKit2GTK), not a browser. The AppImage bundles ffmpeg, GStreamer plugins, WebKitGTK libraries and helper processes (the patched `libwebkit2gtk` loads them from `/tmp/.gopaz-webkit-4.1`, a symlink to the bundled directory), schemas, icons and a CPU ONNX Runtime. It requires an X11/Wayland desktop with the usual base libraries (glibc, libstdc++, X11/Wayland, GL, fontconfig are not bundled) and **glibc 2.44 or newer** (built and tested on Arch Linux). Models are not bundled (Topaz license): place them in `~/.local/share/Gopaz/models`, `~/Applications/Gopaz/models`, `$PWD/models` or set `GOPAZ_MODEL_DIR`. CUDA is optional: an external runtime (`NVIDIA/CUDA`, `NVIDIA/Compute`) in `~/.local/share/Gopaz/runtime`, `~/Applications/Gopaz/runtime`, `$PWD/runtime` or `GOPAZ_RUNTIME_DIR` is detected automatically; without one the bundled CPU runtime is used.
