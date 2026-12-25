@@ -54,19 +54,16 @@
 
 Os 328 MB/op em 3x (e 24,8 MB/op em 40x) são a alocação única do 1º frame (2 canvases 8K ~796 MB, 1 buffer RGB24 ~100 MB, scratch fp16 ~89 MB); em regime o pipeline não aloca por frame. A medição anterior no binário real dava ~2,4 GB/frame porque incluía as cópias de entrada no ORT (~264 MB/frame), também eliminadas com `NewTensorRef`.
 
-**Validação:**
-- [x] `CGO_ENABLED=0 go test -count=1 ./...` verde; `node --check gopaz/web/app.js` OK
+**AppImage v0.3.3** (`dist/Gopaz-v0.3.3-x86_64.AppImage`, 181.864.952 bytes, 174 MiB, sha256 `aaf8fe77b7881db5bdb3e8729aa1d48755b5e01b635de69c381ad633f333e2f8`).
+
+**Validação (2026-12-25):**
+- [x] `CGO_ENABLED=0 go test -count=1 ./...` verde (rodado em `gopaz/`); `node --check gopaz/web/app.js` OK; `go vet` sem avisos novos (só os pré-existentes de `unsafe.Pointer` em `ort.go`); AppImage (`-tags desktop`) gerado com exit 0
+- [x] AppImage v0.3.3: `-v` → `gopaz v0.3.3`; `upscale -h` lista `--fps <N>`
 - [x] E2E Rhea CPU (clipe 320×240, 4 frames, FFV1 10-bit 4:4:4): framemd5 idêntico ao binário v0.3.2 em 4x+keepColor, 1x+keepColor e 4x sem keepColor (bit-exato)
 - [x] `--fps` no clipe (4 frames, 30 fps, 0,133 s): 60 → 8 frames/60 fps; 90 → 12/90; 120 → 16/120; 15 → 2/15; duração ~0,133–0,134 s; `--fps 300` rejeitado ("output frame rate must be between 1 and 240")
 - [x] `go test -race` no pipeline (inclui `TestEnhancePipelineMultiWorker`, 2 workers em tiles sem sobreposição, comparado ao resultado de 1 worker) e no benchmark 4x: sem data races (o `tileScratch` de cada worker é criado antes de iniciar as goroutines)
-- [x] AppImage v0.3.3 instalado em `~/Applications/Gopaz`: servidor headless com `/api/config` `version: v0.3.3` (providers cpu/cuda) e `state: up-to-date` no auto-check do updater; HTML com `#fpsInput` e `app.js` com handlers e `--fps` na dica; job pela API com `fps: 60` → 8 frames/60 fps (640×480, 11,0 s); CLI com `--fps 60` → 8 frames/60 fps
+- [x] AppImage v0.3.3 instalado em `~/Applications/Gopaz`: servidor headless com `/api/config` `version: v0.3.3` (providers cpu/cuda) e checagem do updater (`POST /api/update/check`) → `state: up-to-date`, `current`/`latest: v0.3.3`; HTML com `#fpsInput` e `app.js` com handlers e `--fps` na dica; job pela API com `fps: 60` → 8 frames/60 fps (640×480, 11,0 s); CLI com `--fps 60` → 8 frames/60 fps
 - [ ] Não testado: janela nativa com o campo Frame rate (só o servidor headless foi testado); `--fps` com faixa de áudio e no `interpolate` (mesmo filtro no encoder; `MuxAudio` copia o áudio sem mudar a duração)
-
-**AppImage v0.3.3** (`dist/Gopaz-v0.3.3-x86_64.AppImage`, 181.864.952 bytes, 174 MiB, sha256 `aaf8fe77b7881db5bdb3e8729aa1d48755b5e01b635de69c381ad633f333e2f8`).
-
-**Validação v0.3.3 (2026-12-25):**
-- [x] `CGO_ENABLED=0 go test -count=1 ./...` verde (rodado em `gopaz/`); `node --check gopaz/web/app.js` OK; `go vet` sem avisos novos (só os pré-existentes de `unsafe.Pointer` em `ort.go`); AppImage (`-tags desktop`) gerado com exit 0
-- [x] AppImage v0.3.3: `-v` → `gopaz v0.3.3`; `upscale -h` lista `--fps <N>`
 
 ### Rodada 2026-12-25 (v0.3.2 — preview em 2/10/20/30 s e correção do flicker)
 | Arquivo | Mudança |
@@ -224,7 +221,7 @@ Validação: `go build` + `go test ./...` verdes; NVENC default → HEVC Main OK
 - `Gopaz.AppImage` substituído pelo `dist/Gopaz-v0.3.3-x86_64.AppImage` (181.864.952 bytes, 174 MiB, sha256 `aaf8fe77b7881db5bdb3e8729aa1d48755b5e01b635de69c381ad633f333e2f8`) via arquivo temporário + `mv` atômico (0755); o v0.3.2 ficou preservado em `Gopaz.AppImage.v0.3.2` (sha256 `f19e1e67…`). Nenhum processo do Gopaz estava em execução na troca.
 - Launcher `~/Applications/Gopaz/gopaz` mantido; verificado `~/Applications/Gopaz/gopaz -v` → `gopaz v0.3.3` e `upscale -h` lista `--fps <N>`.
 - CLI pelo AppImage instalado (Rhea CPU, clipe 320×240/4 frames/30 fps, `--fps 60`, FFV1 10-bit 4:4:4): exit 0, 640×480, 8 frames, 60 fps; o aviso de `audio mux failed` é esperado (clipe sem áudio).
-- Servidor headless do AppImage instalado (config/cache temporários, runtime CUDA e modelos de `~/Applications/Gopaz` detectados pelo AppRun): `/api/config` → `version: v0.3.3`, `providers: cpu, cuda`; HTML com `#fpsInput` ("Frame rate") e `app.js` com handlers de `#fpsInput` e `--fps` na dica de CLI; job pela API com `fps: 60` → `done` em 11,0 s, comando com `--fps 60`, log "Output frame rate: 60.000 fps", 8 frames/60 fps (640×480). Auto-check do updater contra o GitHub → `state: up-to-date`, `current: v0.3.3`, `latest: v0.3.3`, `canSelfUpdate: true`. A janela nativa não foi aberta nesta rodada.
+- Servidor headless do AppImage instalado (config/cache temporários, runtime CUDA e modelos de `~/Applications/Gopaz` detectados pelo AppRun): `/api/config` → `version: v0.3.3`, `providers: cpu, cuda`; HTML com `#fpsInput` ("Frame rate") e `app.js` com handlers de `#fpsInput` e `--fps` na dica de CLI; job pela API com `fps: 60` → `done` em 11,0 s, comando com `--fps 60`, log "Output frame rate: 60.000 fps", 8 frames/60 fps (640×480). Checagem do updater (`POST /api/update/check`) contra o GitHub → `state: up-to-date`, `current: v0.3.3`, `latest: v0.3.3`, `canSelfUpdate: true`. A janela nativa não foi aberta nesta rodada.
 - Release `v0.3.3` publicada em `brodrigos/rhea-linux` (`https://github.com/brodrigos/rhea-linux/releases/tag/v0.3.3`) com o asset `Gopaz-v0.3.3-x86_64.AppImage` (181.864.952 bytes, digest `sha256:aaf8fe77b7881db5bdb3e8729aa1d48755b5e01b635de69c381ad633f333e2f8`); commit `301e8db` e tag `v0.3.3` enviados ao `origin`; o updater do AppImage passa a reconhecê-la como versão atual.
 
 ## Instalação anterior (`~/Applications/Gopaz`) — AppImage v0.3.2 (2026-12-25)
