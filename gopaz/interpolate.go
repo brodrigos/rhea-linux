@@ -139,7 +139,10 @@ func RunInterpolate(job InterpJob) error {
 		}
 	}
 
-	dec, err := NewVideoDecoder(job.Ffmpeg, job.Input, fw, fh, fr.Start, fr.End, job.VideoDevice)
+	dec, err := NewVideoDecoder(job.Ffmpeg, DecoderOptions{
+		Path: job.Input, Width: fw, Height: fh, FPS: info.FPS, StartTime: info.StartTime,
+		StartFrame: fr.Start, EndFrame: fr.End, HWAccel: job.VideoDevice, VFR: info.VFR,
+	})
 	if err != nil {
 		return err
 	}

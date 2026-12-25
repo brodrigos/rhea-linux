@@ -21,6 +21,12 @@ type VideoInfo struct {
 	Frames   int
 	Duration float64
 	HasAudio bool
+	// StartTime is the first video timestamp in seconds. Containers such as
+	// Matroska can start above zero (for example after an audio delay).
+	StartTime float64
+	// VFR is true when the average frame rate differs from r_frame_rate, so
+	// frame indices cannot be mapped reliably to timestamps.
+	VFR bool
 	// Rotation is the rotation metadata in degrees.
 	Rotation int
 }
@@ -30,13 +36,14 @@ type VideoInfo struct {
 func ProbeVideo(ffprobe, path string) (*VideoInfo, error) {
 	cmd := exec.Command(ffprobe, "-v", "error",
 		"-select_streams", "v:0",
-		"-show_entries", "stream=width,height,r_frame_rate,nb_frames,duration:stream_side_data=rotation:format=duration",
+		"-show_entries", "stream=width,height,r_frame_rate,avg_frame_rate,nb_frames,duration,start_time:stream_side_data=rotation:format=duration",
 		"-of", "default=noprint_wrappers=1", path)
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("ffprobe failed: %w", err)
 	}
 	info := &VideoInfo{FPS: 30}
+	avgFPS := 0.0
 	for _, line := range splitLines(string(out)) {
 		switch {
 		case hasPrefix(line, "width="):
@@ -48,13 +55,25 @@ func ProbeVideo(ffprobe, path string) (*VideoInfo, error) {
 			if den > 0 {
 				info.FPS = float64(num) / float64(den)
 			}
+		case hasPrefix(line, "avg_frame_rate="):
+			num, den := parseRate(line[15:])
+			if den > 0 {
+				avgFPS = float64(num) / float64(den)
+			}
 		case hasPrefix(line, "nb_frames="):
 			info.Frames, _ = strconv.Atoi(line[10:])
 		case hasPrefix(line, "duration="):
 			info.Duration, _ = strconv.ParseFloat(line[9:], 64)
+		case hasPrefix(line, "start_time="):
+			if v, err := strconv.ParseFloat(line[11:], 64); err == nil {
+				info.StartTime = v
+			}
 		case hasPrefix(line, "rotation="):
 			info.Rotation, _ = strconv.Atoi(line[9:])
 		}
+	}
+	if avgFPS > 0 && info.FPS > 0 && math.Abs(avgFPS-info.FPS) > info.FPS*0.01 {
+		info.VFR = true
 	}
 	if info.Frames <= 0 && info.Duration > 0 && info.FPS > 0 {
 		info.Frames = int(math.Round(info.Duration * info.FPS))
@@ -86,29 +105,62 @@ type VideoDecoder struct {
 	frames    int
 }
 
+// DecoderOptions configures the ffmpeg raw-frame decoder.
+type DecoderOptions struct {
+	Path       string
+	Width      int
+	Height     int
+	FPS        float64
+	StartTime  float64
+	StartFrame int
+	EndFrame   int
+	HWAccel    string
+	// VFR forces frame-index selection instead of timestamp seeking.
+	VFR bool
+}
+
 // NewVideoDecoder starts ffmpeg and streams rawvideo rgb24 to a stdout pipe.
-// A startFrame or endFrame of -1 leaves that end unbounded.
-func NewVideoDecoder(ffmpeg, path string, w, h int, startFrame, endFrame int, hwaccel string) (*VideoDecoder, error) {
-	filter := fmt.Sprintf("scale=%d:%d:flags=bicubic", w, h)
+// A StartFrame or EndFrame of -1 leaves that end unbounded. For constant frame
+// rate video, StartFrame uses a fast input seek instead of decoding and
+// discarding every earlier frame; EndFrame stops the decoder after the last
+// requested frame.
+func NewVideoDecoder(ffmpeg string, opts DecoderOptions) (*VideoDecoder, error) {
+	path, w, h := opts.Path, opts.Width, opts.Height
+	fps, startTime := opts.FPS, opts.StartTime
+	startFrame, endFrame := opts.StartFrame, opts.EndFrame
+	base := fmt.Sprintf("scale=%d:%d:flags=bicubic", w, h)
+	filter := base
 	selecting := false
-	switch {
-	case startFrame >= 0 && endFrame >= 0:
-		filter = fmt.Sprintf("select='between(n\\,%d\\,%d)',scale=%d:%d:flags=bicubic", startFrame, endFrame, w, h)
-		selecting = true
-	case startFrame >= 0:
-		filter = fmt.Sprintf("select='gte(n\\,%d)',scale=%d:%d:flags=bicubic", startFrame, w, h)
-		selecting = true
-	case endFrame >= 0:
-		filter = fmt.Sprintf("select='lte(n\\,%d)',scale=%d:%d:flags=bicubic", endFrame, w, h)
-		selecting = true
+	seek := startFrame >= 0 && fps > 0 && !opts.VFR
+	if !seek {
+		switch {
+		case startFrame >= 0 && endFrame >= 0:
+			filter = fmt.Sprintf("select='between(n\\,%d\\,%d)',%s", startFrame, endFrame, base)
+			selecting = true
+		case startFrame >= 0:
+			filter = fmt.Sprintf("select='gte(n\\,%d)',%s", startFrame, base)
+			selecting = true
+		case endFrame >= 0:
+			filter = fmt.Sprintf("select='lte(n\\,%d)',%s", endFrame, base)
+			selecting = true
+		}
 	}
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}
-	hw := strings.ToLower(strings.TrimSpace(hwaccel))
+	hw := strings.ToLower(strings.TrimSpace(opts.HWAccel))
 	switch hw {
 	case "cuda":
 		args = append(args, "-hwaccel", "cuda")
 	case "qsv":
 		args = append(args, "-hwaccel", "qsv")
+	}
+	if seek && startFrame > 0 {
+		// Seek slightly before the target frame so timestamp rounding cannot
+		// skip it. The input timeline starts at the stream start time.
+		t := startTime + (float64(startFrame)-0.25)/fps
+		if t < 0 {
+			t = 0
+		}
+		args = append(args, "-ss", strconv.FormatFloat(t, 'f', 6, 64))
 	}
 	if hw == "cuda" || hw == "qsv" {
 		filter = "hwdownload,format=nv12," + filter
@@ -116,6 +168,12 @@ func NewVideoDecoder(ffmpeg, path string, w, h int, startFrame, endFrame int, hw
 	args = append(args,
 		"-i", path,
 		"-vf", filter)
+	if endFrame >= 0 {
+		first := max(startFrame, 0)
+		if endFrame >= first {
+			args = append(args, "-frames:v", strconv.Itoa(endFrame-first+1))
+		}
+	}
 	if selecting {
 		args = append(args, ffmpegFPSArgs(ffmpeg)...)
 	}
