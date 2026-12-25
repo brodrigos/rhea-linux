@@ -1,6 +1,6 @@
 # Rhea-Linux — Status do port
 
-Última atualização: 2026-12-25 (v0.3.4: AV1 SVT-AV1 10-bit com busca de CRF por VMAF; v0.3.3: pipeline de enhance com buffers reaproveitados, keepColor fundido e --fps / campo Frame rate)
+Última atualização: 2026-12-25 (script de release packaging/release.sh; v0.3.4: AV1 SVT-AV1 10-bit com busca de CRF por VMAF; v0.3.3: pipeline de enhance com buffers reaproveitados, keepColor fundido e --fps / campo Frame rate)
 
 ## Ambiente
 - **Host**: Linux, RTX 3070 Ti 8 GB, driver 620.85.02
@@ -32,6 +32,20 @@
 12. `gopaz devices` no Linux mostra `(NVIDIA driver (nvcuda.dll) not found)`: `cudadev_other.go` retorna `nil` e a mensagem em `main.go:342` é fixa do Windows. Só cosmético — a inferência CUDA funciona com `--provider cuda`.
 
 ## Alterações no código
+
+### Rodada 2026-12-25 (script de release `packaging/release.sh`)
+| Arquivo | Mudança |
+|---|---|
+| `packaging/release.sh` (novo) | Automatiza o processo da v0.3.4: lê a versão de `gopaz/main.go` (exige `vX.Y.Z`, o formato aceito pelo updater), confere árvore limpa, branch `main`, `origin/main` ancestral de HEAD, tag `vX.Y.Z` (local/remota) ausente ou em HEAD e token (`GH_TOKEN`/`GITHUB_TOKEN`; `GET /repos` valida acesso e `permissions.push`); roda `go test` (`CGO_ENABLED=0`; `node --check gopaz/web/app.js` se houver node), chama `packaging/build-appimage.sh` (ou reusa com `--skip-build`) e valida `AppImage -v` com `NO_COLOR=1` (fallback `APPIMAGE_EXTRACT_AND_RUN=1`); cria a tag leve `vX.Y.Z` em HEAD e envia `main` e a tag (askpass temporário com o token em `mktemp -d`, removido por trap; o token não vai para args nem disco); cria a release via API com `target_commitish=HEAD`, `draft:false`, `prerelease:false`, `make_latest:"true"`, título/notas padrão ou `--title`/`--notes`/`--notes-file`; envia `Gopaz-<versão>-x86_64.AppImage` pelo `upload_url` retornado; verifica via API `state=uploaded`, tamanho e `digest` `sha256:...` == sha256 local, e `/releases/latest` == versão; retomada reusa tag/release/asset já existentes e idênticos (falha com orientação se o asset existente divergir); opções `--skip-tests`, `--skip-build`, `--dry-run`; variáveis `RELEASE_REPO`, `GITHUB_API_URL`, `DIST`, `RELEASE_UPLOAD_TIMEOUT` |
+| `README.md`, `README_CN.md` | Exemplo de `packaging/release.sh --notes-file notes.md` na seção de build |
+
+**Validação (2026-12-25):**
+- [x] `bash -n packaging/release.sh` OK; `--help`; `--bogus` e `--notes`+`--notes-file` rejeitados; `--dry-run` sem token imprime o plano e não cria tag local/remota; árvore suja, token ausente, token errado (401), token sem `push`, tag existente em outro commit → exit 1 com mensagem clara (sem mutação nos casos anteriores à tag)
+- [x] Askpass extraído do script: `git credential fill` devolve `username=x-access-token` e o token como password
+- [x] E2E em sandbox (clone local com remoto bare + API GitHub simulada em Python; AppImage v0.3.4 real, `--skip-build`, `go test` rodado no run 1): exit 0; `-v` conferido (achado e corrigido no teste: `-v` emite códigos ANSI; a checagem usa `NO_COLOR=1`); tag `v0.3.4` em HEAD no local e no remoto; POST da release com `tag_name`, `name`, `body` (notas de `--notes-file` relativo a outro cwd), `draft:false`, `prerelease:false`, `make_latest:"true"`, `target_commitish==HEAD`; upload de 182.020.600 bytes com `Content-Type: application/octet-stream` e sha256 do corpo recebido pelo mock igual ao do AppImage (`24718a43…1866c84`); resumo final com URL/sha; corpo padrão (sem `--notes`/`--title`) gera `Gopaz v0.3.4` com asset, sha256 e commit
+- [x] Segunda execução no mesmo sandbox (`--skip-tests --skip-build`): exit 0, reusa tag e release, "already uploaded with matching size and digest; skipping upload"; mock registrou 1 POST de release e 1 upload no total
+- [x] Digest divergente (mock devolve `sha256:000…`): exit 1 com "asset digest mismatch: GitHub reports '…', local file is '…'" (tag/push/release/upload já tinham sido feitos, como esperado)
+- [~] Não testado contra o GitHub real: o script não publicou nada nesta rodada (v0.3.4 já estava publicada); o passo de build dentro do script não foi reexecutado (usou-se `--skip-build` com o AppImage v0.3.4 real; `build-appimage.sh` e o push autenticado por askpass são os mesmos validados na v0.3.4)
 
 ### Rodada 2026-12-25 (v0.3.4 — AV1 SVT-AV1 10-bit com busca de CRF por VMAF)
 | Arquivo | Mudança |

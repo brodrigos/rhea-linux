@@ -223,6 +223,10 @@ CGO_ENABLED=1 go build -tags desktop -ldflags="-s -w" .
 # AppImage（在仓库根目录运行；需要 gcc、pkg-config、gtk+-3.0、webkit2gtk-4.1、
 # python3、curl、tar、xz 和宿主 ffmpeg）
 packaging/build-appimage.sh                          # -> dist/Gopaz-<version>-x86_64.AppImage
+
+# 发布：运行测试、构建 AppImage、打标签、推送、创建 GitHub Release、上传资源并校验摘要。
+# 版本读取自 gopaz/main.go；需要具有写权限的 GH_TOKEN 或 GITHUB_TOKEN。
+packaging/release.sh --notes-file notes.md           # 选项见 packaging/release.sh --help
 ```
 
 前端通过 `//go:embed` 打包，不需要 Node.js 或单独的前端构建。不加 `desktop` tag 时二进制保持纯 Go 并使用 Web 界面。可选的端到端测试需要 ffmpeg、模型文件和 ONNX Runtime：

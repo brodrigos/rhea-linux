@@ -227,6 +227,11 @@ CGO_ENABLED=1 go build -tags desktop -ldflags="-s -w" .
 # AppImage (run from the repository root; needs gcc, pkg-config, gtk+-3.0, webkit2gtk-4.1,
 # python3, curl, tar, xz and a host ffmpeg)
 packaging/build-appimage.sh                          # -> dist/Gopaz-<version>-x86_64.AppImage
+
+# Release: tests, AppImage build, tag, push, GitHub release, asset upload and
+# digest check. Reads the version from gopaz/main.go; needs GH_TOKEN or
+# GITHUB_TOKEN with write access to the repository.
+packaging/release.sh --notes-file notes.md           # options: packaging/release.sh --help
 ```
 
 The web UI is embedded with `//go:embed`; no Node.js or separate frontend build is needed. Without the `desktop` build tag the binary stays pure Go and uses the web UI. Optional end-to-end tests need ffmpeg, model files and ONNX Runtime:
