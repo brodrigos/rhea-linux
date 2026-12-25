@@ -56,7 +56,11 @@
 - [x] Validação: `--vmaf-target 120` → "VMAF target must be between 50 and 100, got 120" (exit 1); `--av1-preset 5` → "AV1 preset must be 4, 6 or 8, got 5" (exit 1)
 - [~] `interpolate` com AV1: janelas e integração cobertas por testes unitários; E2E não rodado (Apollo/Aion sem pesos neste host)
 - [~] UI: HTML/JS conferidos por `node --check`, `/api/config` e job pela API; a janela nativa não foi aberta nesta rodada
-- [ ] AppImage v0.3.4, release e instalação em `~/Applications/Gopaz`: ver seção abaixo
+- [x] AppImage v0.3.4 (`dist/Gopaz-v0.3.4-x86_64.AppImage`, 182.020.600 bytes, sha256 `24718a43b792abc3fd3631172be8e8bee206b6d50613c48cca4222e6a1866c84`): `-v` → `gopaz v0.3.4`, help com `--vmaf-target`/`--av1-preset`; ffmpeg embutido tem `libvmaf` e `libsvtav1`; E2E no AppDir extraído sem `--ffmpeg` (alvo 95/preset 8): CRF 42, VMAF 95,40, AV1 10-bit 640×480 + AAC, 53.489 bytes
+- [x] Release `v0.3.4` publicada em `brodrigos/rhea-linux` (`https://github.com/brodrigos/rhea-linux/releases/tag/v0.3.4`, id 497689813, latest) com asset `Gopaz-v0.3.4-x86_64.AppImage` (182.020.600 bytes, digest `sha256:24718a43…1866c84`); commit `f78ae6c` e tag `v0.3.4` enviados ao `origin`
+- [x] Instalado em `~/Applications/Gopaz`: `Gopaz.AppImage` trocado pelo v0.3.4 (sha256 `24718a43…1866c84`, 0755) via cópia + `mv` atômico; v0.3.3 preservado em `Gopaz.AppImage.v0.3.3` (sha256 `aaf8fe77…e2f8`); launcher e desktop entry mantidos, `gopaz -v` → `v0.3.4`
+- [x] CLI pela versão instalada (launcher, sem `--ffmpeg`): Rhea/CUDA, clipe 320×240 30 fps 30 frames H.264+AAC → busca CRF 42 (VMAF 95,40), saída AV1 10-bit 640×480 + AAC, 1,044 s, 53.489 bytes
+- [x] Servidor headless da versão instalada: `/api/config` → `version: v0.3.4`, `av1-svt-10bit` com `autoVmaf: true`, `defaults.vmafTarget/av1Preset` 95/8, providers cpu/cuda; HTML com `#vmafInput`, `#av1PresetSelect` e `data-i18n="settings.vmafTarget"`; `POST /api/update/check` → `state: up-to-date`, `current`/`latest: v0.3.4`; job pela API (preset 6, alvo 96) → CRF 41, VMAF 96,14, AV1 10-bit + AAC, `done`. A janela nativa não foi aberta nesta rodada.
 
 ### Rodada 2026-12-25 (v0.3.3 — pipeline de enhance: buffers reaproveitados, keepColor fundido e --fps)
 | Arquivo | Mudança |
@@ -243,7 +247,15 @@ Validação: `go build` + `go test ./...` verdes; NVENC default → HEVC Main OK
 - Logs: `rhea-*.log` (inclui `rhea-cuda-debug.log` com providers ORT e `rhea-cuda-deflt.log` com o erro do encoder default)
 - Obs.: o aviso `audio mux failed` é esperado nos clipes de teste (sem faixa de áudio).
 
-## Instalação no desktop (`~/Applications/Gopaz`) — AppImage v0.3.3 (2026-12-25)
+## Instalação no desktop (`~/Applications/Gopaz`) — AppImage v0.3.4 (2026-12-25)
+
+- `Gopaz.AppImage` substituído pelo `dist/Gopaz-v0.3.4-x86_64.AppImage` (182.020.600 bytes, 174 MiB, sha256 `24718a43b792abc3fd3631172be8e8bee206b6d50613c48cca4222e6a1866c84`) via arquivo temporário + `mv` atômico (0755); o v0.3.3 ficou preservado em `Gopaz.AppImage.v0.3.3` (sha256 `aaf8fe77b7881db5bdb3e8729aa1d48755b5e01b635de69c381ad633f333e2f8`). Nenhum processo do Gopaz estava em execução na troca.
+- Launcher `~/Applications/Gopaz/gopaz` e desktop entry mantidos; verificado `~/Applications/Gopaz/gopaz -v` → `gopaz v0.3.4` e `upscale -h` lista `--vmaf-target <n>` e `--av1-preset <n>`.
+- CLI pelo AppImage instalado (Rhea/CUDA, clipe 320×240/30 fps/30 frames H.264+AAC, `--scale 2 --encoder av1-svt-10bit --vmaf-target 95 --av1-preset 8`, sem `--ffmpeg`): exit 0, 6 avaliações inteiras → CRF 42, VMAF 95,40; saída AV1 Main `yuv420p10le` 640×480 + AAC, 30 frames, 1,044 s, 53.489 bytes.
+- Servidor headless do AppImage instalado (config/cache temporários, runtime CUDA e modelos de `~/Applications/Gopaz` detectados pelo AppRun): `/api/config` → `version: v0.3.4`, `av1-svt-10bit` (`autoVmaf: true`, `hasCqp: false`, `rateControl: false`, mkv/webm/mp4), `defaults.vmafTarget/av1Preset` = 95/8, providers `cpu, cuda`; HTML com `#vmafInput`, `#av1PresetSelect` e `data-i18n="settings.vmafTarget"`; `app.js` com `updateVMAFState`; checagem do updater (`POST /api/update/check` + `GET /api/update`) → `state: up-to-date`, `current: v0.3.4`, `latest: v0.3.4`, `canSelfUpdate: true`; job pela API (preset 6, alvo 96) → CRF 41, VMAF 96,14, AV1 10-bit + AAC, `done`. A janela nativa não foi aberta nesta rodada.
+- Release `v0.3.4` publicada em `brodrigos/rhea-linux` (`https://github.com/brodrigos/rhea-linux/releases/tag/v0.3.4`) com o asset `Gopaz-v0.3.4-x86_64.AppImage` (182.020.600 bytes, digest `sha256:24718a43b792abc3fd3631172be8e8bee206b6d50613c48cca4222e6a1866c84`); commit `f78ae6c` e tag `v0.3.4` enviados ao `origin`; o updater passa a reconhecê-la como versão atual.
+
+## Instalação anterior (`~/Applications/Gopaz`) — AppImage v0.3.3 (2026-12-25)
 
 - `Gopaz.AppImage` substituído pelo `dist/Gopaz-v0.3.3-x86_64.AppImage` (181.864.952 bytes, 174 MiB, sha256 `aaf8fe77b7881db5bdb3e8729aa1d48755b5e01b635de69c381ad633f333e2f8`) via arquivo temporário + `mv` atômico (0755); o v0.3.2 ficou preservado em `Gopaz.AppImage.v0.3.2` (sha256 `f19e1e67…`). Nenhum processo do Gopaz estava em execução na troca.
 - Launcher `~/Applications/Gopaz/gopaz` mantido; verificado `~/Applications/Gopaz/gopaz -v` → `gopaz v0.3.3` e `upscale -h` lista `--fps <N>`.
