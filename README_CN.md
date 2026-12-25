@@ -45,11 +45,11 @@ Gopaz 共实现这 9 个模型，暂不支持 Iris、Theia、Artemis。推理管
 
 ### Linux AppImage（fork）
 
-到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.2-x86_64.AppImage`：
+到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.3-x86_64.AppImage`：
 
 ```bash
-chmod +x Gopaz-v0.3.2-x86_64.AppImage
-./Gopaz-v0.3.2-x86_64.AppImage
+chmod +x Gopaz-v0.3.3-x86_64.AppImage
+./Gopaz-v0.3.3-x86_64.AppImage
 ```
 
 它打开原生桌面窗口（GTK3 + WebKit2GTK），不启动浏览器。AppImage 内置 ffmpeg、GStreamer 插件、WebKitGTK 库及辅助进程（打过补丁的 `libwebkit2gtk` 从 `/tmp/.gopaz-webkit-4.1` 加载，该链接指向包内目录）、schema、图标和 CPU 版 ONNX Runtime。需要带有常见基础库的 X11/Wayland 桌面（glibc、libstdc++、X11/Wayland、GL、fontconfig 不打包），并且 **glibc ≥ 2.44**（在 Arch Linux 上构建并测试）。模型不随包分发（Topaz 许可）：放到 `~/.local/share/Gopaz/models`、`~/Applications/Gopaz/models`、`$PWD/models` 或设置 `GOPAZ_MODEL_DIR`。CUDA 可选：位于 `~/.local/share/Gopaz/runtime`、`~/Applications/Gopaz/runtime`、`$PWD/runtime` 或 `GOPAZ_RUNTIME_DIR` 的外部运行时（`NVIDIA/CUDA`、`NVIDIA/Compute`）会被自动检测；否则使用内置 CPU 运行时。
@@ -149,6 +149,7 @@ gopaz serve --port 9000 --no-open
 ```bash
 gopaz upscale -i input.mp4 -o output.mp4 --model proteus --scale 2 --encoder h264-main-sw
 gopaz upscale -i input.mp4 -o output.mp4 --model rhea --scale 1 --width 1280 --provider cuda
+gopaz upscale -i input.mp4 -o output.mp4 --model rhea --scale 2 --fps 60
 gopaz interpolate -i input.mp4 -o output.mp4 --model aion --factor 4 --sensitivity 65
 ```
 
@@ -165,6 +166,7 @@ Proteus 参数是 `--deblur`、`--denoise`、`--detail`、`--dehalo`、`--sharpe
 | `--video-device sw / cuda / qsv` | 视频解码：软件、NVDEC 或 Quick Sync |
 | `--encoder <id>` | `gopaz encoders` 中的编码器，默认自动选择 |
 | `--quality`、`--rate-control`、`--bitrate`、`--qp` | 编码质量和码率控制 |
+| `--fps <N>` | 输出帧率，例如 60、90、120（1–240）；0 = 与源相同。用 ffmpeg fps 滤镜重采样帧，时长保持不变 |
 | `--scale 1 / 2 / 4` | 增强模型的输出倍率（Rhea/Rhea XL 的 1x/2x 由原生 4x 缩放） |
 | `--width`、`--height` | `upscale` 的自定义输出像素尺寸；0 = 自动，只填一边时按宽高比推算另一边，数值必须为偶数 |
 | `--start`、`--end` | 只处理指定帧范围 |

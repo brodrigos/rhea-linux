@@ -1,6 +1,6 @@
 # Rhea-Linux — Status do port
 
-Última atualização: 2026-12-25 (v0.3.2: preview em 2/10/20/30 s e correção do flicker do vídeo original após o preview)
+Última atualização: 2026-12-25 (v0.3.3: pipeline de enhance com buffers reaproveitados, keepColor fundido e --fps / campo Frame rate)
 
 ## Ambiente
 - **Host**: Linux, RTX 3070 Ti 8 GB, driver 620.85.02
@@ -15,6 +15,7 @@
 - **Atenção**: `/tmp` é tmpfs (16 GB) — some no reboot. Artefatos de teste em `/tmp/opencode` (lista abaixo); o que precisa ficar deve ir para `/dados/AI/Rhea-Linux`.
 
 ## Descobertas-chave
+- **Rhea 4x obrigatório**: Rhea/Rhea XL só têm pesos 4x (todos os tiles do registry são 4x; o grafo ONNX recebe `lr_*` fp16 e `hr_prev` [1,4H,4W,3] fp16); 1x/2x no código = rodar 4x e baixar com Lanczos-3. Não há como forçar o multiplicador escolhido nativamente sem pesos novos; a única alternativa seria mover o downscale para um nó Resize no grafo ONNX (mesmo compute, saída diferente) — não feito.
 1. Os `.tz` `rt806-8500` do Model Manager do TVAI são **engines TensorRT** — inúteis aqui.
 2. As variantes **`-ox` (ONNX)** estão na CDN plana `https://veai-models.topazlabs.com/<nome>.tz`:
    - `rhea-v1-fgnet-fp16-<HxW>-4x-ox.tz` (9 tiles, ~221 MB cada)
@@ -31,6 +32,40 @@
 12. `gopaz devices` no Linux mostra `(NVIDIA driver (nvcuda.dll) not found)`: `cudadev_other.go` retorna `nil` e a mensagem em `main.go:342` é fixa do Windows. Só cosmético — a inferência CUDA funciona com `--provider cuda`.
 
 ## Alterações no código
+
+### Rodada 2026-12-25 (v0.3.3 — pipeline de enhance: buffers reaproveitados, keepColor fundido e --fps)
+| Arquivo | Mudança |
+|---|---|
+| `enhance_state.go` (novo) | `enhancePipeline` por job: 2 canvases nativos alternados (o anterior fica intacto como `hr_prev`), scratch por worker (`tileScratch`: buffers fp16/fp32/dims reutilizados), `rgbBufferPool` (writer devolve o buffer), `finishFrame` com resize em frame reaproveitado + `LabToRGBInto` (keepColor e RGB24 numa passada, sem clonar o frame 8K), `blendTileOutput` direto da view fp16/fp32 (`addWeightedTileF16/F32`) |
+| `runner.go` | `prepareEnhanceTile` extrai tiles direto para fp16 (`fillTileF16`), params/scalar em buffers reutilizáveis e `hr_prev` no scratch; `execEnhanceTile` usa `NewTensorRef` (entradas sem cópia para o ORT); `ProcessTile` reescrito sobre as mesmas funções; removidos `frameTensor`/`runEnhance`/`paramTensor`/`scalarTensor`/`tensorToFrameTyped` |
+| `frame.go`, `f16.go`, `color.go`, `resize.go`, `enhance_plan.go`, `stream.go` | `FromRGB24Into`/`ToRGB24Into`/`ExtractTileInto`/`fillTileF16`/`zeroFrame`; `f32SliceToF16Into`; `labTransferParams` + `LabToRGBInto`; `resampler` (taps + tmp em cache, `resizeInto`); `addWeightedTileF16`; leitor com pool de frames (`startFrameReaderPooled`/`Release`, `so+1` frames para não travar o leitor) |
+| `upscale.go` | usa o pipeline, o leitor pooled e `WriteRGB`; remove `processFrame` antiga |
+| `encode.go`, `jobs.go`, `main.go`, `interpolate.go`, `config.go` | `--fps <N>` (1–240, 0 = taxa da fonte): `BuildArgs` adiciona `-vf fps=N` (não `-r`, que duplica frames no downscale); `buildJobArgs` repassa `--fps`; `AppState.FPS`; relatório de frames/duração ajustado |
+| `web/index.html`, `web/app.js` | campo "Frame rate" no grupo Output, i18n EN/ZH, `buildRequest`/`buildSettings`/`applySettings` e dica de CLI |
+| `enhance_bench_test.go`, `enhance_state_test.go` (novos), `encode_test.go`, `jobs_test.go` | benchmark permanente do glue 4x/1x/4x sem keepColor; testes de equivalência bit a bit (prepare, blend, pipeline completo f16/f32 × keepColor × resize, 2 frames); testes de `--fps` |
+
+**Benchmark do glue de enhance** (`go test -run '^$' -bench BenchmarkEnhanceGlue -benchtime 3x -benchmem`, Ryzen 9 3900X, 1920×1080 Rhea, 6 tiles 672×576 → 7680×4320, 2 workers, executora fake sem ORT):
+
+| Caso | Antes (3x) | Depois (3x) | Depois em regime (20x/40x) |
+|---|---|---|---|
+| 4x + keepColor | 533 ms, 2,136 GB, 3520 allocs | 301 ms, 328 MB, 1933 allocs | 296 ms, ~0,15 MB/frame |
+| 1x + keepColor | 320 ms, 1,770 GB | 184 ms, 339 MB | 177 ms (20x) |
+| 4x sem keepColor | 277 ms, 1,738 GB | 146 ms, 328 MB | 138 ms (20x) |
+
+Os 328 MB/op em 3x (e 24,8 MB/op em 40x) são a alocação única do 1º frame (2 canvases 8K ~796 MB, 1 buffer RGB24 ~100 MB, scratch fp16 ~89 MB); em regime o pipeline não aloca por frame. A medição anterior no binário real dava ~2,4 GB/frame porque incluía as cópias de entrada no ORT (~264 MB/frame), também eliminadas com `NewTensorRef`.
+
+**Validação:**
+- [x] `CGO_ENABLED=0 go test -count=1 ./...` verde; `node --check gopaz/web/app.js` OK
+- [x] E2E Rhea CPU (clipe 320×240, 4 frames, FFV1 10-bit 4:4:4): framemd5 idêntico ao binário v0.3.2 em 4x+keepColor, 1x+keepColor e 4x sem keepColor (bit-exato)
+- [x] `--fps` no clipe (4 frames, 30 fps, 0,133 s): 60 → 8 frames/60 fps; 90 → 12/90; 120 → 16/120; 15 → 2/15; duração ~0,133–0,134 s; `--fps 300` rejeitado ("output frame rate must be between 1 and 240")
+- [x] `go test -race` no pipeline (inclui `TestEnhancePipelineMultiWorker`, 2 workers em tiles sem sobreposição, comparado ao resultado de 1 worker) e no benchmark 4x: sem data races (o `tileScratch` de cada worker é criado antes de iniciar as goroutines)
+- [ ] Não testado: UI no navegador/janela (campo Frame rate); `--fps` com faixa de áudio e no `interpolate` (mesmo filtro no encoder; `MuxAudio` copia o áudio sem mudar a duração)
+
+**AppImage v0.3.3** (`dist/Gopaz-v0.3.3-x86_64.AppImage`, 181.864.952 bytes, 174 MiB, sha256 `aaf8fe77b7881db5bdb3e8729aa1d48755b5e01b635de69c381ad633f333e2f8`).
+
+**Validação v0.3.3 (2026-12-25):**
+- [x] `CGO_ENABLED=0 go test -count=1 ./...` verde (rodado em `gopaz/`); `node --check gopaz/web/app.js` OK; `go vet` sem avisos novos (só os pré-existentes de `unsafe.Pointer` em `ort.go`); AppImage (`-tags desktop`) gerado com exit 0
+- [x] AppImage v0.3.3: `-v` → `gopaz v0.3.3`; `upscale -h` lista `--fps <N>`
 
 ### Rodada 2026-12-25 (v0.3.2 — preview em 2/10/20/30 s e correção do flicker)
 | Arquivo | Mudança |

@@ -136,15 +136,10 @@ func labStats(f *Frame) (mean, std [3]float64) {
 	return
 }
 
-// ColorTransferLab matches the Lab mean and variance of dst to src, emulating
-// Topaz keepColor.
-func ColorTransferLab(src, dst *Frame) {
-	if src == nil || dst == nil || src.W <= 0 || src.H <= 0 || dst.W <= 0 || dst.H <= 0 {
-		return
-	}
+// labTransferParams computes the Lab scale and offset that match dst to src.
+func labTransferParams(src, dst *Frame) (scale, offset [3]float64) {
 	srcMean, srcStd := labStats(src)
 	dstMean, dstStd := labStats(dst)
-	var scale, offset [3]float64
 	for k := range 3 {
 		if dstStd[k] > 1e-9 {
 			scale[k] = srcStd[k] / dstStd[k]
@@ -154,6 +149,16 @@ func ColorTransferLab(src, dst *Frame) {
 			offset[k] = srcMean[k]
 		}
 	}
+	return scale, offset
+}
+
+// ColorTransferLab matches the Lab mean and variance of dst to src, emulating
+// Topaz keepColor.
+func ColorTransferLab(src, dst *Frame) {
+	if src == nil || dst == nil || src.W <= 0 || src.H <= 0 || dst.W <= 0 || dst.H <= 0 {
+		return
+	}
+	scale, offset := labTransferParams(src, dst)
 	parallelRows(dst.H, func(s, e int) {
 		for j := s; j < e; j++ {
 			for i := 0; i < dst.W; i++ {
@@ -163,6 +168,28 @@ func ColorTransferLab(src, dst *Frame) {
 				dst.Data[idx] = float32(clamp01(r))
 				dst.Data[idx+1] = float32(clamp01(g))
 				dst.Data[idx+2] = float32(clamp01(bb))
+			}
+		}
+	})
+}
+
+// LabToRGBInto writes the keepColor-corrected RGB24 bytes of dst into out,
+// using the Lab statistics of src, without modifying dst. It produces the same
+// bytes as ColorTransferLab(src, clone(dst)) followed by ToRGB24.
+func LabToRGBInto(out []byte, src, dst *Frame) {
+	if src == nil || dst == nil || src.W <= 0 || src.H <= 0 || dst.W <= 0 || dst.H <= 0 {
+		return
+	}
+	scale, offset := labTransferParams(src, dst)
+	parallelRows(dst.H, func(s, e int) {
+		for j := s; j < e; j++ {
+			for i := 0; i < dst.W; i++ {
+				idx := (j*dst.W + i) * 3
+				l, a, b := rgbToLab(float64(dst.Data[idx]), float64(dst.Data[idx+1]), float64(dst.Data[idx+2]))
+				r, g, bb := labToRGB(l*scale[0]+offset[0], a*scale[1]+offset[1], b*scale[2]+offset[2])
+				out[idx] = toByte(float32(clamp01(r)))
+				out[idx+1] = toByte(float32(clamp01(g)))
+				out[idx+2] = toByte(float32(clamp01(bb)))
 			}
 		}
 	})

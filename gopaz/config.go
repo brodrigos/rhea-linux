@@ -32,6 +32,7 @@ type AppState struct {
 	Quality         string                        `json:"quality"`
 	RateControl     string                        `json:"rateControl"`
 	Bitrate         int                           `json:"bitrate"`
+	FPS             float64                       `json:"fps"`
 	QP              int                           `json:"qp"`
 	AudioCodec      string                        `json:"audioCodec"`
 	AudioBitrate    int                           `json:"audioBitrate"`

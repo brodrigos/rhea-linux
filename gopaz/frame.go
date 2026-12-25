@@ -17,26 +17,45 @@ func NewFrame(w, h int) *Frame {
 	return &Frame{W: w, H: h, Data: make([]float32, w*h*3)}
 }
 
-// FromRGB24 converts raw RGB24 bytes in 0..255 to a float frame in [0,1].
-func FromRGB24(b []byte, w, h int) *Frame {
-	f := &Frame{W: w, H: h, Data: make([]float32, w*h*3)}
-	parallelRows(w*h, func(s, e int) {
+// FromRGB24Into converts raw RGB24 bytes in 0..255 into an existing frame in
+// [0,1], reusing its data buffer.
+func FromRGB24Into(f *Frame, b []byte) {
+	parallelRows(f.W*f.H, func(s, e int) {
 		for i := s * 3; i < e*3; i++ {
 			f.Data[i] = float32(b[i]) / 255.0
 		}
 	})
+}
+
+// FromRGB24 converts raw RGB24 bytes in 0..255 to a float frame in [0,1].
+func FromRGB24(b []byte, w, h int) *Frame {
+	f := NewFrame(w, h)
+	FromRGB24Into(f, b)
 	return f
 }
 
-// ToRGB24 converts the frame back to RGB24 bytes, clamping out-of-range values.
-func (f *Frame) ToRGB24() []byte {
-	out := make([]byte, f.W*f.H*3)
+// ToRGB24Into writes the frame as RGB24 bytes into out, clamping out-of-range
+// values. out must hold at least W*H*3 bytes.
+func (f *Frame) ToRGB24Into(out []byte) {
 	parallelRows(f.W*f.H, func(s, e int) {
 		for i := s * 3; i < e*3; i++ {
 			out[i] = toByte(f.Data[i])
 		}
 	})
+}
+
+// ToRGB24 converts the frame back to RGB24 bytes, clamping out-of-range values.
+func (f *Frame) ToRGB24() []byte {
+	out := make([]byte, f.W*f.H*3)
+	f.ToRGB24Into(out)
 	return out
+}
+
+// zeroFrame clears the frame data in place.
+func zeroFrame(f *Frame) {
+	parallelRows(f.H, func(s, e int) {
+		clear(f.Data[s*f.W*3 : e*f.W*3])
+	})
 }
 
 // ToRGB24Norm normalizes by inv before converting to RGB24, avoiding an extra pass.
@@ -68,19 +87,21 @@ func (f *Frame) Clone() *Frame {
 	return c
 }
 
-// ExtractTile extracts a tile in input frame space, replicating edge pixels when
-// the coordinates fall outside the frame.
-func (f *Frame) ExtractTile(x, y, tw, th int) *Frame {
-	t := &Frame{W: tw, H: th, Data: make([]float32, tw*th*3)}
+// ExtractTileInto extracts a tile in input frame space into dst, replicating
+// edge pixels when the coordinates fall outside the frame. dst keeps its tile
+// dimensions and must have W*H*3 data values.
+func (f *Frame) ExtractTileInto(dst *Frame, x, y int) {
+	t := dst.Data
+	tw, th := dst.W, dst.H
 	if x >= 0 && y >= 0 && x+tw <= f.W && y+th <= f.H {
 		parallelRows(th, func(js, je int) {
 			for j := js; j < je; j++ {
 				si := ((y+j)*f.W + x) * 3
 				di := j * tw * 3
-				copy(t.Data[di:di+tw*3], f.Data[si:si+tw*3])
+				copy(t[di:di+tw*3], f.Data[si:si+tw*3])
 			}
 		})
-		return t
+		return
 	}
 	xs := make([]int, tw)
 	for i := range tw {
@@ -93,13 +114,57 @@ func (f *Frame) ExtractTile(x, y, tw, th int) *Frame {
 			base := j * tw * 3
 			for i, sx := range xs {
 				di := base + i*3
-				t.Data[di] = row[sx]
-				t.Data[di+1] = row[sx+1]
-				t.Data[di+2] = row[sx+2]
+				t[di] = row[sx]
+				t[di+1] = row[sx+1]
+				t[di+2] = row[sx+2]
 			}
 		}
 	})
+}
+
+// ExtractTile extracts a tile in input frame space, replicating edge pixels when
+// the coordinates fall outside the frame.
+func (f *Frame) ExtractTile(x, y, tw, th int) *Frame {
+	t := &Frame{W: tw, H: th, Data: make([]float32, tw*th*3)}
+	f.ExtractTileInto(t, x, y)
 	return t
+}
+
+// fillTileF16 writes the fp16 values of the tile at (x, y) with size tw x th
+// into dst, replicating edge pixels like ExtractTile. dst must hold tw*th*3
+// values.
+func fillTileF16(dst []uint16, f *Frame, x, y, tw, th int) {
+	buf := dst[:tw*th*3]
+	if x >= 0 && y >= 0 && x+tw <= f.W && y+th <= f.H {
+		parallelRows(th, func(js, je int) {
+			for j := js; j < je; j++ {
+				si := ((y+j)*f.W + x) * 3
+				di := j * tw * 3
+				src := f.Data[si : si+tw*3]
+				for i, v := range src {
+					buf[di+i] = f32tof16(v)
+				}
+			}
+		})
+		return
+	}
+	xs := make([]int, tw)
+	for i := range tw {
+		xs[i] = clampInt(x+i, 0, f.W-1) * 3
+	}
+	parallelRows(th, func(js, je int) {
+		for j := js; j < je; j++ {
+			sy := clampInt(y+j, 0, f.H-1)
+			row := f.Data[sy*f.W*3:]
+			base := j * tw * 3
+			for i, sx := range xs {
+				di := base + i*3
+				buf[di] = f32tof16(row[sx])
+				buf[di+1] = f32tof16(row[sx+1])
+				buf[di+2] = f32tof16(row[sx+2])
+			}
+		}
+	})
 }
 
 // rampWeight computes the blend weight of one pixel inside a tile. Edges ramp

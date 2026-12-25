@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -80,6 +81,9 @@ func RunInterpolate(job InterpJob) error {
 		return fmt.Errorf("slow motion factor must be at least 2")
 	}
 	Infof("Input %dx%d, %.3f fps, %d frames, %dx slow motion", fw, fh, info.FPS, total, n)
+	if job.Encode.FPS > 0 {
+		Infof("Output frame rate: %.3f fps", job.Encode.FPS)
+	}
 	if rangeSpecified {
 		Infof("Frame range %d-%d, %d frames", fr.Start, fr.End, total)
 	}
@@ -311,7 +315,13 @@ func RunInterpolate(job InterpJob) error {
 		return err
 	}
 	os.Remove(tmpVideo)
-	Successf("Done: %s (%d frames, %.3f fps)", job.Output, frameIdx, outFPS)
+	reportFPS := outFPS
+	reportFrames := frameIdx
+	if job.Encode.FPS > 0 && outFPS > 0 {
+		reportFPS = job.Encode.FPS
+		reportFrames = int(math.Round(float64(frameIdx) / outFPS * job.Encode.FPS))
+	}
+	Successf("Done: %s (%d frames, %.3f fps)", job.Output, reportFrames, reportFPS)
 	return nil
 }
 

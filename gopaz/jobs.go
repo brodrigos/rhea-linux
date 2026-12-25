@@ -37,6 +37,7 @@ type jobRequest struct {
 	Quality         string             `json:"quality"`
 	RateControl     string             `json:"rateControl"`
 	Bitrate         int                `json:"bitrate"`
+	FPS             float64            `json:"fps"`
 	QP              int                `json:"qp"`
 	Instances       int                `json:"instances"`
 	AudioCodec      string             `json:"audioCodec"`
@@ -236,7 +237,7 @@ func resolveOutput(req *jobRequest) (*jobPlan, error) {
 		req.Quality = "High"
 	}
 	if _, err := BuildArgs(EncodeOptions{
-		EncoderID: e.ID, Quality: req.Quality, RateControl: rc, Bitrate: req.Bitrate,
+		EncoderID: e.ID, Quality: req.Quality, RateControl: rc, Bitrate: req.Bitrate, FPS: req.FPS,
 	}); err != nil {
 		return nil, err
 	}
@@ -466,6 +467,9 @@ func buildJobArgs(req *jobRequest, plan *jobPlan) []string {
 	}
 	if req.Bitrate > 0 {
 		args = append(args, "--bitrate", itoa(req.Bitrate))
+	}
+	if req.FPS > 0 {
+		args = append(args, "--fps", ftoa(req.FPS))
 	}
 	if req.AudioBitrate > 0 {
 		args = append(args, "--audio-bitrate", itoa(req.AudioBitrate))

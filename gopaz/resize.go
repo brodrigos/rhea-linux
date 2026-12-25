@@ -54,23 +54,37 @@ func buildResampleTaps(srcN, dstN int) [][]resampleTap {
 	return taps
 }
 
-// ResizeLanczos scales the frame to nw x nh with a separable Lanczos-3 filter
-// and clamps the result to [0,1].
-func (f *Frame) ResizeLanczos(nw, nh int) *Frame {
-	if nw <= 0 || nh <= 0 {
-		return NewFrame(max(nw, 1), max(nh, 1))
+// resampler caches the Lanczos-3 taps and the intermediate row buffer for one
+// source and destination size pair, so repeated frames of a job do not rebuild
+// or reallocate them.
+type resampler struct {
+	srcW, srcH int
+	dstW, dstH int
+	xt, yt     [][]resampleTap
+	tmp        []float32
+}
+
+// newResampler prepares the taps and scratch buffer for srcW x srcH to
+// dstW x dstH.
+func newResampler(srcW, srcH, dstW, dstH int) *resampler {
+	return &resampler{
+		srcW: srcW, srcH: srcH, dstW: dstW, dstH: dstH,
+		xt:  buildResampleTaps(srcW, dstW),
+		yt:  buildResampleTaps(srcH, dstH),
+		tmp: make([]float32, dstW*srcH*3),
 	}
-	if nw == f.W && nh == f.H {
-		return f.Clone()
-	}
-	xt := buildResampleTaps(f.W, nw)
-	yt := buildResampleTaps(f.H, nh)
-	tmp := make([]float32, nw*f.H*3)
-	parallelRows(f.H, func(s, e int) {
+}
+
+// resizeInto scales src into dst with the cached taps. dst must be dstW x dstH;
+// its data is overwritten.
+func (rs *resampler) resizeInto(dst, src *Frame) {
+	nw, nh := rs.dstW, rs.dstH
+	tmp := rs.tmp
+	parallelRows(rs.srcH, func(s, e int) {
 		for y := s; y < e; y++ {
-			srcRow := f.Data[y*f.W*3 : (y+1)*f.W*3]
+			srcRow := src.Data[y*rs.srcW*3 : (y+1)*rs.srcW*3]
 			dstRow := tmp[y*nw*3 : (y+1)*nw*3]
-			for x, row := range xt {
+			for x, row := range rs.xt {
 				var r, g, b float32
 				for _, t := range row {
 					si := t.idx * 3
@@ -85,11 +99,11 @@ func (f *Frame) ResizeLanczos(nw, nh int) *Frame {
 			}
 		}
 	})
-	out := NewFrame(nw, nh)
 	parallelRows(nh, func(s, e int) {
 		for y := s; y < e; y++ {
-			dstRow := out.Data[y*nw*3 : (y+1)*nw*3]
-			for _, t := range yt[y] {
+			dstRow := dst.Data[y*nw*3 : (y+1)*nw*3]
+			clear(dstRow)
+			for _, t := range rs.yt[y] {
 				srcRow := tmp[t.idx*nw*3 : (t.idx+1)*nw*3]
 				w := t.w
 				for i := range dstRow {
@@ -105,5 +119,19 @@ func (f *Frame) ResizeLanczos(nw, nh int) *Frame {
 			}
 		}
 	})
+}
+
+// ResizeLanczos scales the frame to nw x nh with a separable Lanczos-3 filter
+// and clamps the result to [0,1].
+func (f *Frame) ResizeLanczos(nw, nh int) *Frame {
+	if nw <= 0 || nh <= 0 {
+		return NewFrame(max(nw, 1), max(nh, 1))
+	}
+	if nw == f.W && nh == f.H {
+		return f.Clone()
+	}
+	rs := newResampler(f.W, f.H, nw, nh)
+	out := NewFrame(nw, nh)
+	rs.resizeInto(out, f)
 	return out
 }

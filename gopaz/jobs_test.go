@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -76,6 +77,28 @@ func TestPreviewSeconds(t *testing.T) {
 	}
 	if got := previewSeconds(&jobRequest{PreviewDuration: 10}); got != 10 {
 		t.Fatalf("request must override config: got %v, want 10", got)
+	}
+}
+
+func TestBuildJobArgsFPS(t *testing.T) {
+	m := ModelRegistry()["proteus"]
+	e, err := GetEncoder("h264-main-sw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := &jobPlan{Mode: "enhance", Model: m, Encoder: e}
+	req := defaultJobRequest()
+	req.Params = map[string]float64{}
+	req.FPS = 90
+	args := buildJobArgs(&req, plan)
+	i := slices.Index(args, "--fps")
+	if i < 0 || i+1 >= len(args) || args[i+1] != "90" {
+		t.Fatalf("args missing --fps 90: %v", args)
+	}
+	req.FPS = 0
+	args = buildJobArgs(&req, plan)
+	if slices.Contains(args, "--fps") {
+		t.Fatalf("args unexpectedly contain --fps: %v", args)
 	}
 }
 

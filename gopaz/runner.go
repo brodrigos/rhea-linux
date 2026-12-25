@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unsafe"
 )
 
 // DefaultSceneChangeThreshold is the scene change threshold that Topaz passes to the model.
@@ -555,7 +556,19 @@ func (r *Runner) ProcessTile(tiles []*Frame, scale, ox, oy int) (*Frame, error) 
 	if r.cfg.Model.Kind != KindEnhance {
 		return nil, fmt.Errorf("ProcessTile does not support this model kind")
 	}
-	return r.runEnhance(tiles, scale, ox, oy)
+	if scale <= 0 {
+		scale = r.NativeScale()
+	}
+	inputs, err := r.prepareEnhanceTile(tiles, 0, 0, ox, oy, scale, nil)
+	if err != nil {
+		return nil, err
+	}
+	out, err := r.execEnhanceTile(inputs, scale)
+	if err != nil {
+		return nil, err
+	}
+	defer out.release()
+	return rawViewToFrame(out.rawView, r.tileW*scale, r.tileH*scale), nil
 }
 
 // inputType returns the element type of the named input, defaulting to float32.
@@ -576,47 +589,59 @@ func (r *Runner) outputType() int {
 	return Float
 }
 
-// frameTensor builds a frame tensor with the given element type.
-func frameTensor(f *Frame, elemType int) (*Tensor, error) {
-	dims := []int64{1, int64(f.H), int64(f.W), 3}
-	if elemType == Float16 {
-		h := f32SliceToF16(f.Data)
-		return NewTensor(dims, Float16, ptrOfU16(h), len(h))
-	}
-	return NewTensor(dims, Float, ptrOf(f.Data), len(f.Data))
-}
-
-func (r *Runner) runEnhance(tiles []*Frame, scale, ox, oy int) (*Frame, error) {
+// prepareEnhanceTile extracts and converts the CPU input buffers for one
+// enhancement tile and returns the model inputs in tensor order. window holds
+// the temporal frames; x, y is the tile position in input space and ox, oy is
+// the position of hr_prev in the previous output frame. scale is the model's
+// native output scale. sc, when non-nil, holds reusable worker buffers and the
+// returned inputs reference them directly; the caller must consume them before
+// the next call with the same sc.
+func (r *Runner) prepareEnhanceTile(window []*Frame, x, y, ox, oy, scale int, sc *tileScratch) ([]enhanceInput, error) {
 	m := r.cfg.Model
-	tw, th := r.tileW, r.tileH
-	var inputNames []string
-	var tensors []*Tensor
-	defer func() {
-		for _, t := range tensors {
-			t.Destroy()
+	if sc == nil {
+		sc = &tileScratch{}
+	}
+	inputs := make([]enhanceInput, 0, 6)
+	slot := 0
+	add := func(name string, dims []int64, elemType int, ptr unsafe.Pointer, n int, ref any) {
+		inputs = append(inputs, enhanceInput{name: name, dims: dims, elemType: elemType, ptr: ptr, n: n, ref: ref})
+		slot++
+	}
+	// addTile extracts the tile at x, y from a full input frame, converting
+	// it to fp16 straight from the source when the model declares that type.
+	addTile := func(name string, f *Frame) {
+		tw, th := r.tileW, r.tileH
+		dims := sc.dimsFor(slot, 1, int64(th), int64(tw), 3)
+		if r.inputType(name) == Float16 {
+			buf := sc.f16Buffer(slot, tw*th*3)
+			fillTileF16(buf, f, x, y, tw, th)
+			add(name, dims, Float16, ptrOfU16(buf), len(buf), buf)
+			return
 		}
-	}()
-
-	mk := func(name string, f *Frame) error {
-		t, err := frameTensor(f, r.inputType(name))
-		if err != nil {
-			return err
+		dst := sc.frameBuffer(slot, tw, th)
+		f.ExtractTileInto(dst, x, y)
+		add(name, dims, Float, ptrOf(dst.Data), len(dst.Data), dst)
+	}
+	addValues := func(name string, vals []float32, d ...int64) {
+		dims := sc.dimsFor(slot, d...)
+		if r.inputType(name) == Float16 {
+			buf := sc.f16Buffer(slot, len(vals))
+			f32SliceToF16Into(buf, vals)
+			add(name, dims, Float16, ptrOfU16(buf), len(buf), buf)
+			return
 		}
-		inputNames = append(inputNames, name)
-		tensors = append(tensors, t)
-		return nil
+		buf := sc.f32Buffer(slot, len(vals))
+		copy(buf, vals)
+		add(name, dims, Float, ptrOf(buf), len(buf), buf)
 	}
 
 	switch m.Key {
 	case "gaia", "gaia-cg":
-		if len(tiles) < m.Temporal {
+		if len(window) < m.Temporal {
 			return nil, fmt.Errorf("%s requires %d temporal frames", m.Key, m.Temporal)
 		}
 		for j := 0; j < m.Temporal; j++ {
-			name := fmt.Sprintf("VideoSR_Unet/inputFrame%d:0", j)
-			if err := mk(name, tiles[j]); err != nil {
-				return nil, err
-			}
+			addTile(fmt.Sprintf("VideoSR_Unet/inputFrame%d:0", j), window[j])
 		}
 	default:
 		center := m.CenterIdx
@@ -624,61 +649,101 @@ func (r *Runner) runEnhance(tiles []*Frame, scale, ox, oy int) (*Frame, error) {
 			if i < 0 {
 				i = 0
 			}
-			if i >= len(tiles) {
-				i = len(tiles) - 1
+			if i >= len(window) {
+				i = len(window) - 1
 			}
-			return tiles[i]
+			return window[i]
 		}
 		if r.HasInput("lr_prev") {
-			if err := mk("lr_prev", tileAt(center-1)); err != nil {
-				return nil, err
-			}
+			addTile("lr_prev", tileAt(center-1))
 		}
 		if r.HasInput("lr_curr") {
-			if err := mk("lr_curr", tileAt(center)); err != nil {
-				return nil, err
-			}
+			addTile("lr_curr", tileAt(center))
 		}
 		if r.HasInput("lr_next") {
-			if err := mk("lr_next", tileAt(center+1)); err != nil {
-				return nil, err
-			}
+			addTile("lr_next", tileAt(center+1))
 		}
 		if r.HasInput("params") {
-			pt, err := r.paramTensor(r.paramVec)
-			if err != nil {
-				return nil, err
+			dims := sc.dimsFor(slot, 1, int64(len(r.paramVec)), 1, 1)
+			if r.inputType("params") == Float16 {
+				buf := sc.f16Buffer(slot, len(r.paramVec))
+				for i, v := range r.paramVec {
+					buf[i] = f32tof16(float32(v))
+				}
+				add("params", dims, Float16, ptrOfU16(buf), len(buf), buf)
+			} else {
+				buf := sc.f32Buffer(slot, len(r.paramVec))
+				for i, v := range r.paramVec {
+					buf[i] = float32(v)
+				}
+				add("params", dims, Float, ptrOf(buf), len(buf), buf)
 			}
-			inputNames = append(inputNames, "params")
-			tensors = append(tensors, pt)
 		}
 		if r.HasInput("hr_prev") {
-			hr := r.extractHRTile(tw*scale, th*scale, ox, oy)
-			if err := mk("hr_prev", hr); err != nil {
-				return nil, err
+			hw, hh := r.tileW*scale, r.tileH*scale
+			dims := sc.dimsFor(slot, 1, int64(hh), int64(hw), 3)
+			if r.inputType("hr_prev") == Float16 {
+				buf := sc.f16Buffer(slot, hw*hh*3)
+				if r.prevHR == nil {
+					clear(buf)
+				} else {
+					fillTileF16(buf, r.prevHR, ox, oy, hw, hh)
+				}
+				add("hr_prev", dims, Float16, ptrOfU16(buf), len(buf), buf)
+			} else {
+				dst := sc.frameBuffer(slot, hw, hh)
+				if r.prevHR == nil {
+					clear(dst.Data)
+				} else {
+					r.prevHR.ExtractTileInto(dst, ox, oy)
+				}
+				add("hr_prev", dims, Float, ptrOf(dst.Data), len(dst.Data), dst)
 			}
 		}
 		if r.HasInput("scene_change_threshold") {
-			st, err := r.scalarTensor(r.sceneThreshold)
-			if err != nil {
-				return nil, err
-			}
-			inputNames = append(inputNames, "scene_change_threshold")
-			tensors = append(tensors, st)
+			addValues("scene_change_threshold", []float32{float32(r.sceneThreshold)}, 1, 1, 1, 1)
 		}
 	}
-	if len(inputNames) == 0 {
+	if len(inputs) == 0 {
 		return nil, fmt.Errorf("failed to build enhancement inputs for model %s", m.Key)
 	}
+	return inputs, nil
+}
 
-	t1 := time.Now()
-	outs, err := r.sess.Run(inputNames, tensors, []string{r.outputName()})
-	r.addInfer(time.Since(t1).Nanoseconds())
-	if err != nil {
-		return nil, err
+// execEnhanceTile runs the loaded model on the prepared inputs and returns a
+// view of the output tile. The caller must call release after using the view.
+func (r *Runner) execEnhanceTile(inputs []enhanceInput, scale int) (tileOutput, error) {
+	names := make([]string, len(inputs))
+	tensors := make([]*Tensor, len(inputs))
+	defer func() {
+		for _, t := range tensors {
+			if t != nil {
+				t.Destroy()
+			}
+		}
+	}()
+	for i, in := range inputs {
+		t, err := NewTensorRef(in.dims, in.elemType, in.ptr, in.n, in.ref)
+		if err != nil {
+			return tileOutput{}, err
+		}
+		names[i] = in.name
+		tensors[i] = t
 	}
-	defer outs[0].Destroy()
-	return tensorToFrameTyped(outs[0], tw*scale, th*scale, r.outputType())
+	t0 := time.Now()
+	outs, err := r.sess.Run(names, tensors, []string{r.outputName()})
+	r.addInfer(time.Since(t0).Nanoseconds())
+	if err != nil {
+		return tileOutput{}, err
+	}
+	out := outs[0]
+	w, h := r.tileW*scale, r.tileH*scale
+	view, err := r.outputView(out, w*h*3)
+	if err != nil {
+		out.Destroy()
+		return tileOutput{}, err
+	}
+	return tileOutput{rawView: view, release: out.Destroy}, nil
 }
 
 // addInfer accumulates inference nanoseconds atomically.
@@ -709,30 +774,6 @@ func (r *Runner) ResetInferTiming() {
 	atomic.StoreInt64(&r.bottomNanos, 0)
 	atomic.StoreInt64(&r.mainNanos, 0)
 	atomic.StoreInt64(&r.mergeNanos, 0)
-}
-
-// extractHRTile extracts the matching tile from the previous output as hr_prev.
-// It returns a zero frame for the first frame, when prevHR is nil.
-func (r *Runner) extractHRTile(w, h, ox, oy int) *Frame {
-	if r.prevHR == nil {
-		return NewFrame(w, h)
-	}
-	return r.prevHR.ExtractTile(ox, oy, w, h)
-}
-
-// paramTensor builds the params tensor using the declared element type.
-func (r *Runner) paramTensor(v []float64) (*Tensor, error) {
-	f := make([]float32, len(v))
-	for i, x := range v {
-		f[i] = float32(x)
-	}
-	dims := []int64{1, int64(len(v)), 1, 1}
-	et := r.inputType("params")
-	if et == Float16 {
-		h := f32SliceToF16(f)
-		return NewTensor(dims, Float16, ptrOfU16(h), len(h))
-	}
-	return NewTensor(dims, Float, ptrOf(f), len(f))
 }
 
 // autoParams updates the parameter vector with the prap model for a frame pair.
@@ -796,40 +837,6 @@ func (r *Runner) autoParams(prev, curr *Frame) error {
 		r.paramVec[i] = clampFloat(float64(vals[i]), p.Min, p.Max)
 	}
 	return nil
-}
-
-// scalarTensor builds a scalar tensor using the declared element type.
-func (r *Runner) scalarTensor(v float64) (*Tensor, error) {
-	f := []float32{float32(v)}
-	dims := []int64{1, 1, 1, 1}
-	et := r.inputType("scene_change_threshold")
-	if et == Float16 {
-		h := f32SliceToF16(f)
-		return NewTensor(dims, Float16, ptrOfU16(h), 1)
-	}
-	return NewTensor(dims, Float, ptrOf(f), 1)
-}
-
-// tensorToFrameTyped reads an output tensor as a float32 frame.
-func tensorToFrameTyped(t *Tensor, w, h int, elemType int) (*Frame, error) {
-	p := t.Data()
-	if p == nil {
-		return nil, fmt.Errorf("tensor data is nil")
-	}
-	n := w * h * 3
-	f := &Frame{W: w, H: h, Data: make([]float32, n)}
-	if elemType == Float16 {
-		src := unsafeSliceU16(p, n)
-		parallelRows(n, func(s, e int) {
-			for i := s; i < e; i++ {
-				f.Data[i] = f16tof32(src[i])
-			}
-		})
-	} else {
-		src := unsafeSlice32(p, n)
-		copy(f.Data, src)
-	}
-	return f, nil
 }
 
 // cacheRoot returns the provider cache directory next to the executable.

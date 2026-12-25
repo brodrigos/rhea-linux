@@ -78,10 +78,16 @@ func newEnhancePlan(fw, fh, tw, th, scale, overlap int) *enhancePlan {
 
 // addWeightedTile accumulates an output tile into the canvas with precomputed weights.
 func addWeightedTile(canvas, tile *Frame, weight []float32, ox, oy int) {
+	addWeightedTileF32(canvas, tile.Data, tile.W, tile.H, weight, ox, oy)
+}
+
+// addWeightedTileF32 accumulates a float32 tile into the canvas with
+// precomputed weights.
+func addWeightedTileF32(canvas *Frame, tile []float32, tileW, tileH int, weight []float32, ox, oy int) {
 	x0 := max(0, -ox)
-	x1 := min(tile.W, canvas.W-ox)
+	x1 := min(tileW, canvas.W-ox)
 	y0 := max(0, -oy)
-	y1 := min(tile.H, canvas.H-oy)
+	y1 := min(tileH, canvas.H-oy)
 	if x0 >= x1 || y0 >= y1 {
 		return
 	}
@@ -90,14 +96,44 @@ func addWeightedTile(canvas, tile *Frame, weight []float32, ox, oy int) {
 		for jj := s; jj < e; jj++ {
 			j := y0 + jj
 			dy := oy + j
-			wi := j*tile.W + x0
-			ti := (j*tile.W + x0) * 3
+			wi := j*tileW + x0
+			ti := (j*tileW + x0) * 3
 			ci := (dy*canvas.W + ox + x0) * 3
 			for k := 0; k < width; k++ {
 				w := weight[wi+k]
-				canvas.Data[ci] += tile.Data[ti] * w
-				canvas.Data[ci+1] += tile.Data[ti+1] * w
-				canvas.Data[ci+2] += tile.Data[ti+2] * w
+				canvas.Data[ci] += tile[ti] * w
+				canvas.Data[ci+1] += tile[ti+1] * w
+				canvas.Data[ci+2] += tile[ti+2] * w
+				ti += 3
+				ci += 3
+			}
+		}
+	})
+}
+
+// addWeightedTileF16 accumulates a float16 tile into the canvas, converting
+// each value to float32 as it blends with the precomputed weights.
+func addWeightedTileF16(canvas *Frame, tile []uint16, tileW, tileH int, weight []float32, ox, oy int) {
+	x0 := max(0, -ox)
+	x1 := min(tileW, canvas.W-ox)
+	y0 := max(0, -oy)
+	y1 := min(tileH, canvas.H-oy)
+	if x0 >= x1 || y0 >= y1 {
+		return
+	}
+	width := x1 - x0
+	parallelRows(y1-y0, func(s, e int) {
+		for jj := s; jj < e; jj++ {
+			j := y0 + jj
+			dy := oy + j
+			wi := j*tileW + x0
+			ti := (j*tileW + x0) * 3
+			ci := (dy*canvas.W + ox + x0) * 3
+			for k := 0; k < width; k++ {
+				w := weight[wi+k]
+				canvas.Data[ci] += f16tof32(tile[ti]) * w
+				canvas.Data[ci+1] += f16tof32(tile[ti+1]) * w
+				canvas.Data[ci+2] += f16tof32(tile[ti+2]) * w
 				ti += 3
 				ci += 3
 			}

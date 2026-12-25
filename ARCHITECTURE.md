@@ -344,6 +344,10 @@ keepColor applies global Lab mean/variance matching when the model has `keepColo
 
 `k` covers L/a/b. `src` is the current input frame; `dst` is the model output. Values are clamped to `[0,1]`. Models with `keepColor=0` ignore the flag.
 
+Enhancement applies keepColor and RGB24 conversion in one fused pass over the output frame, so the native-resolution canvas is never cloned. Buffers are reused across frames: two native-resolution canvases alternate (the previous output stays intact as `hr_prev` while the next frame is filled and zeroed), each worker keeps reusable fp16/float32 tile buffers, model inputs reference those buffers directly without a copy into ONNX Runtime, output tiles are blended straight from the fp16 view, the RGB24 buffers travel between the main loop and the writer goroutine through a pool, the Lanczos taps and scratch buffer are cached per job, and the frame reader reuses its frames.
+
+`--fps N` (1–240) adds `-vf fps=N` to the encoder output options: ffmpeg resamples the frame stream to a constant N fps and keeps the stream duration. `-r` is not used because ffmpeg duplicates frames on downscale. 0 keeps the source rate.
+
 Encoding writes a temporary video, then a second ffmpeg pass muxes the source audio. Slow motion slows audio by `1/factor`; `atempo` is split into 0.5..100 stages. `copy` becomes AAC for slow motion. With a frame range, audio uses the same `-ss`/`-t` interval. A mux failure logs a warning and keeps the video without audio.
 
 The encoder registry covers H.264, software H.264, H.265, H.265 Main10, AV1, AV1 10-bit, ProRes 422 HQ/422/422 LT, FFV1 10-bit 4:4:4/4:2:0 and VP9.

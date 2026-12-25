@@ -44,20 +44,27 @@ func f16tof32(h uint16) float32 {
 	return math.Float32frombits(sign | (exp+127-15)<<23 | mant<<13)
 }
 
-// f32SliceToF16 converts a float32 slice to half-precision bit patterns.
-func f32SliceToF16(s []float32) []uint16 {
-	out := make([]uint16, len(s))
+// f32SliceToF16Into converts s to half-precision bit patterns in dst, which
+// must hold at least len(s) values.
+func f32SliceToF16Into(dst []uint16, s []float32) {
+	out := dst[:len(s)]
 	if len(s) < 4096 {
 		for i, v := range s {
 			out[i] = f32tof16(v)
 		}
-		return out
+		return
 	}
 	parallelRows(len(s), func(start, end int) {
 		for i := start; i < end; i++ {
 			out[i] = f32tof16(s[i])
 		}
 	})
+}
+
+// f32SliceToF16 converts a float32 slice to half-precision bit patterns.
+func f32SliceToF16(s []float32) []uint16 {
+	out := make([]uint16, len(s))
+	f32SliceToF16Into(out, s)
 	return out
 }
 

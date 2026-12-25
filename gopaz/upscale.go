@@ -2,9 +2,9 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 )
 
@@ -61,6 +61,9 @@ func RunUpscale(job UpscaleJob) error {
 		return fmt.Errorf("cannot determine input resolution")
 	}
 	Infof("Input %dx%d, %.3f fps, %d frames", fw, fh, info.FPS, info.Frames)
+	if job.Encode.FPS > 0 {
+		Infof("Output frame rate: %.3f fps", job.Encode.FPS)
+	}
 
 	fr := ResolveFrameRange(job.StartFrame, job.EndFrame, info.Frames)
 	rangeSpecified := job.StartFrame >= 0 || job.EndFrame >= 0
@@ -152,9 +155,12 @@ func RunUpscale(job UpscaleJob) error {
 	if err != nil {
 		return err
 	}
-	reader := startFrameReader(dec, fw, fh, total)
+	// The ring keeps so frames live and the reader needs one more frame in
+	// flight to produce the next picture, so the pool holds so+1 frames.
+	reader := startFrameReaderPooled(dec, fw, fh, total, so+1)
 	defer reader.Stop()
 	writer := startFrameWriter(enc)
+	pipe := newEnhancePipeline(r, outW, outH)
 
 	center := job.Model.CenterIdx
 	if center >= so {
@@ -176,11 +182,11 @@ func RunUpscale(job UpscaleJob) error {
 		if !ok {
 			return false
 		}
-		if so > 1 {
-			ring[readPos%so] = f
-		} else if so == 1 {
-			ring[0] = f
+		slot := readPos % so
+		if old := ring[slot]; old != nil && old != f {
+			reader.Release(old)
 		}
+		ring[slot] = f
 		lastFrame = f
 		readPos++
 		return true
@@ -237,24 +243,15 @@ func RunUpscale(job UpscaleJob) error {
 		if needTemporal && r.prevHR == nil {
 			r.ResetTemporal(centerFrame.UpscaleBilinear(nativeW, nativeH))
 		}
-		rawFrame, err := processFrame(r, window)
+		rawFrame, err := pipe.processFrame(window, pipe.execTile)
 		if err != nil {
 			writer.Close()
 			enc.Close()
 			os.Remove(tmpVideo)
 			return err
 		}
-		outFrame := rawFrame
-		if rawFrame.W != outW || rawFrame.H != outH {
-			outFrame = rawFrame.ResizeLanczos(outW, outH)
-		}
-		if job.Model.KeepColor && job.KColor {
-			if outFrame == rawFrame {
-				outFrame = rawFrame.Clone()
-			}
-			ColorTransferLab(centerFrame, outFrame)
-		}
-		writer.Write(outFrame)
+		rgb := pipe.finishFrame(centerFrame, rawFrame, job.Model.KeepColor && job.KColor)
+		writer.WriteRGB(rgb, pipe.rgbPool)
 		if needTemporal {
 			r.SetPrevOutput(rawFrame)
 		}
@@ -300,7 +297,11 @@ func RunUpscale(job UpscaleJob) error {
 		return err
 	}
 	os.Remove(tmpVideo)
-	Successf("Done: %s (%d frames, %dx%d)", job.Output, frameIdx, outW, outH)
+	outFrames := frameIdx
+	if job.Encode.FPS > 0 && info.FPS > 0 {
+		outFrames = int(math.Round(float64(frameIdx) / info.FPS * job.Encode.FPS))
+	}
+	Successf("Done: %s (%d frames, %dx%d)", job.Output, outFrames, outW, outH)
 	return nil
 }
 
@@ -332,58 +333,4 @@ func warmupEnhance(r *Runner) error {
 	}
 	Infof("TensorRT engine ready in %.1fs", time.Since(start).Seconds())
 	return nil
-}
-
-// processFrame fully processes one frame with parallel tile inference and
-// precomputed weight blending.
-func processFrame(r *Runner, window []*Frame) (*Frame, error) {
-	p := r.enhPlan
-	if p == nil {
-		return nil, fmt.Errorf("enhance plan is not initialized")
-	}
-	canvas := NewFrame(p.outW, p.outH)
-	nw := min(r.workers, len(p.pos))
-	if nw <= 0 {
-		return canvas, nil
-	}
-	tasks := make(chan tilePos)
-	var wg sync.WaitGroup
-	var mergeMu sync.Mutex
-	var errMu sync.Mutex
-	var firstErr error
-	setErr := func(err error) {
-		errMu.Lock()
-		if firstErr == nil {
-			firstErr = err
-		}
-		errMu.Unlock()
-	}
-	for range nw {
-		wg.Go(func() {
-			for tp := range tasks {
-				tiles := make([]*Frame, len(window))
-				for j, f := range window {
-					tiles[j] = f.ExtractTile(tp.x, tp.y, p.tw, p.th)
-				}
-				out, err := r.ProcessTile(tiles, p.scale, tp.x*p.scale, tp.y*p.scale)
-				if err != nil {
-					setErr(err)
-					continue
-				}
-				mergeMu.Lock()
-				addWeightedTile(canvas, out, p.weight, tp.x*p.scale, tp.y*p.scale)
-				mergeMu.Unlock()
-			}
-		})
-	}
-	for _, tp := range p.pos {
-		tasks <- tp
-	}
-	close(tasks)
-	wg.Wait()
-	if firstErr != nil {
-		return nil, firstErr
-	}
-	normalizeCanvasInv(canvas, p.inv)
-	return canvas, nil
 }

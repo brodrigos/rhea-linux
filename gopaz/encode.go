@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 )
 
@@ -165,6 +167,9 @@ type EncodeOptions struct {
 	RateControl string
 	// Bitrate is the target bitrate in Mbps for cbr/vbr.
 	Bitrate int
+	// FPS is the output frame rate; 0 keeps the source rate. When set, the
+	// encoder resamples frames with the ffmpeg fps filter, keeping duration.
+	FPS float64
 	// Ffmpeg is the ffmpeg binary used to probe version-sensitive option
 	// spellings; empty falls back to PATH.
 	Ffmpeg string
@@ -258,6 +263,12 @@ func BuildArgs(opt EncodeOptions) ([]string, error) {
 		}
 	default:
 		return nil, fmt.Errorf("unknown rate control %q (use cq/cbr/vbr)", rc)
+	}
+	if opt.FPS != 0 {
+		if math.IsNaN(opt.FPS) || opt.FPS < 1 || opt.FPS > 240 {
+			return nil, fmt.Errorf("output frame rate must be between 1 and 240, got %g", opt.FPS)
+		}
+		args = append(args, "-vf", "fps="+strconv.FormatFloat(opt.FPS, 'f', -1, 64))
 	}
 	if e.HasCQP {
 		args = append(args, "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv")

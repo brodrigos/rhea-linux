@@ -44,6 +44,8 @@ const I18N = {
     "settings.quality": "Quality",
     "settings.rateControl": "Rate control",
     "settings.bitrate": "Bitrate Mbps",
+    "settings.fps": "Frame rate",
+    "settings.fpsSource": "Same as source",
     "settings.audio": "Audio",
     "settings.audioBitrate": "Audio bitrate kbps",
     "settings.gpu": "GPU",
@@ -204,6 +206,8 @@ const I18N = {
     "settings.quality": "质量",
     "settings.rateControl": "码率控制",
     "settings.bitrate": "码率 Mbps",
+    "settings.fps": "帧率",
+    "settings.fpsSource": "与源相同",
     "settings.audio": "音频",
     "settings.audioBitrate": "音频码率 kbps",
     "settings.gpu": "GPU",
@@ -1243,6 +1247,8 @@ function renderCliHint() {
     parts.push(`--factor ${state.settings.factor}`, `--sensitivity ${state.settings.sensitivity}`);
   }
   parts.push(`--encoder ${state.encoder}`);
+  const outFPS = numberFrom("#fpsInput");
+  if (outFPS > 0) parts.push(`--fps ${outFPS}`);
   if (state.provider !== "cuda") parts.push(`--provider ${state.provider}`);
   if (state.device) parts.push(`--device ${state.device}`);
   if (state.videoDevice && state.videoDevice !== "sw") parts.push(`--video-device ${state.videoDevice}`);
@@ -1325,6 +1331,7 @@ function buildRequest() {
     quality: state.quality,
     rateControl: state.rateControl,
     bitrate: numberFrom("#bitrateInput"),
+    fps: numberFrom("#fpsInput"),
     audioCodec: state.audioCodec,
     audioBitrate: numberFrom("#audioBitrateInput"),
     gpu: numberFrom("#gpuSelect", -2),
@@ -1372,6 +1379,7 @@ function buildSettings() {
     quality: req.quality,
     rateControl: req.rateControl,
     bitrate: req.bitrate,
+    fps: req.fps,
     qp: numberFrom("#qpInput", 0),
     audioCodec: req.audioCodec,
     audioBitrate: req.audioBitrate,
@@ -1449,6 +1457,7 @@ function applySettings(app) {
   state.settings.params = paramsForModel(state.model);
   $("#logWrap").hidden = !s.logOpen;
   $("#bitrateInput").value = s.bitrate ?? 20;
+  $("#fpsInput").value = s.fps || "";
   $("#audioBitrateInput").value = s.audioBitrate ?? 320;
   $("#gpuSelect").value = String(s.gpu ?? -2);
   $("#threadsInput").value = s.threads ?? 0;
@@ -2078,6 +2087,8 @@ function bindEvents() {
     updateAudioState();
   });
   $("#kcolorSelect").addEventListener("change", renderCliHint);
+  $("#fpsInput").addEventListener("input", renderCliHint);
+  $("#fpsInput").addEventListener("change", renderCliHint);
 
   for (const sel of ["#bitrateInput", "#audioBitrateInput"]) {
     $(sel).addEventListener("change", syncOutputSoon);
