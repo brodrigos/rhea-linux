@@ -1,6 +1,6 @@
 # Rhea-Linux — Status do port
 
-Última atualização: 2026-12-24 (v0.3.0: atualização automática via GitHub Releases no AppImage)
+Última atualização: 2026-12-25 (v0.3.1: preview com seek rápido, GridSample na GPU, loops CPU paralelos e workers automáticos por VRAM livre)
 
 ## Ambiente
 - **Host**: Linux, RTX 3070 Ti 8 GB, driver 620.85.02
@@ -31,6 +31,27 @@
 12. `gopaz devices` no Linux mostra `(NVIDIA driver (nvcuda.dll) not found)`: `cudadev_other.go` retorna `nil` e a mensagem em `main.go:342` é fixa do Windows. Só cosmético — a inferência CUDA funciona com `--provider cuda`.
 
 ## Alterações no código
+
+### Rodada 2026-12-25 (v0.3.1 — desempenho, preview e GridSample na GPU)
+| Arquivo | Mudança |
+|---|---|
+| `video.go` | `VideoInfo.StartTime` (stream `start_time` do ffprobe), `VideoInfo.VFR` (aviso quando `avg_frame_rate` difere de `r_frame_rate` em >1%) e `DecoderOptions`; `NewVideoDecoder` usa `-ss` antes de `-i` (com `start_time`) e `-frames:v` para ranges em CFR, caindo no `select` antigo para VFR ou fps desconhecido; 60 frames do preview decodificam em ~0,37 s |
+| `onnxpatch.go` | **Novo** `PatchGridSampleFp32`: insere Cast fp16→fp32 nas entradas e fp32→fp16 na saída (só quando o provedor é CUDA/TensorRT, modo bilinear, padding zeros/border) para o `GridSample` do Rhea sair da CPU |
+| `runner.go` | Aplica o patch GridSample só em enhance com provedor CUDA; usa `autoWorkerCount` (2 workers automáticos para enhance quando há ≥6 GB livres de VRAM; 12 GB para os outros provedores) e avisa no log quando a VRAM livre limita a 1 worker |
+| `provider.go` | `autoWorkersNeedFreeGB` e `autoWorkerCount` isolados para teste |
+| `f16.go`, `frame.go`, `enhance_plan.go` | `f32SliceToF16`, `tensorToFrameTyped` (fp16→f32), `ExtractTile` (fast path com `copy` + índices clamp pré-computados) e `addWeightedTile` (linhas em paralelo) paralelizados |
+| `main.go`, `packaging/build-appimage.sh`, `README.md`, `README_CN.md` | Versão `v0.3.1` e nome do AppImage |
+| `video_test.go`, `frame_test.go`, `provider_test.go`, `onnxpatch_test.go` | Testes permanentes de seek de range, `ExtractTile`/`addWeightedTile` contra referência escalar, política de workers e patch GridSample (idempotência, tipos e filtros) |
+
+**AppImage v0.3.1** (`dist/Gopaz-v0.3.1-x86_64.AppImage`, 181.860.856 bytes, 174 MiB, sha256 `56a6ea1fe93251887efaf48dc1c16b2d188ec8512d231a3ce64de7b89fa0fa08`).
+
+**Validação v0.3.1 (2026-12-25):**
+- [x] `CGO_ENABLED=0 go test -count=1 ./...` verde (inclui os novos testes); build da AppImage (`-tags desktop`) OK
+- [x] Seek do decoder no filme real (Gremlins, `start_time=0.1`, frames 52128–52132): 5 frames idênticos byte a byte ao decode antigo por `select`; 60 frames do preview (52130–52189) decodificam em 0,37 s
+- [x] GridSample CPU vs CUDA: diferença máxima 2,95e-6; patch aplicado e idempotente no `rhea-v1-fgnet-fp16-576x384-4x-ox.onnx`; PSNR da saída final do clipe de 4 frames vs baseline = 54,6 dB (diferença de arredondamento, não bit-idêntica)
+- [x] Benchmark do clipe de 4 frames 1998x1080 (Rhea 1x, mesmos parâmetros do preview, com o jogo `dirttown.exe` usando ~3 GB de VRAM e ~60% da GPU): baseline 37,1 s → 33,8 s → 32,2 s (~13% mais rápido); log avisou `Only 4.0 GB VRAM free ... using 1 worker`. O ganho de 2 workers (~22% medido em rodada anterior) não foi remedido porque não havia 6 GB livres
+- [x] AppImage v0.3.1: `-v` → `gopaz v0.3.1`; upscale de range 1–2 e 2–3 com Rhea/CUDA (320x240) → 2 frames, exit 0
+- [ ] Não testado: preview de 60 frames ponta a ponta pela janela (inferência completa ainda leva minutos); 2 workers automáticos em condição real de ≥6 GB livres
 
 ### Rodada 2026-12-24 (v0.3.0 — atualização automática no AppImage)
 | Arquivo | Mudança |
@@ -141,7 +162,13 @@ Validação: `go build` + `go test ./...` verdes; NVENC default → HEVC Main OK
 - Logs: `rhea-*.log` (inclui `rhea-cuda-debug.log` com providers ORT e `rhea-cuda-deflt.log` com o erro do encoder default)
 - Obs.: o aviso `audio mux failed` é esperado nos clipes de teste (sem faixa de áudio).
 
-## Instalação no desktop (`~/Applications/Gopaz`) — AppImage v0.3.0 (2026-12-24)
+## Instalação no desktop (`~/Applications/Gopaz`) — AppImage v0.3.1 (2026-12-25)
+
+- `dist/Gopaz-v0.3.1-x86_64.AppImage` (181.860.856 bytes, sha256 `56a6ea1fe93251887efaf48dc1c16b2d188ec8512d231a3ce64de7b89fa0fa08`) instalado em `~/Applications/Gopaz/Gopaz.AppImage` (0755); a versão anterior ficou preservada em `Gopaz.AppImage.v0.3.0`.
+- Launcher `~/Applications/Gopaz/gopaz` mantido (sem mudanças). Verificado: `~/Applications/Gopaz/gopaz -v` → `gopaz v0.3.1`; upscale de range 2–3 com Rhea/CUDA (320x240) pelo launcher → 2 frames, exit 0.
+- Release `v0.3.1` publicada em `brodrigos/rhea-linux` com o asset `Gopaz-v0.3.1-x86_64.AppImage`; o updater do AppImage passa a reconhecê-la como versão atual.
+
+## Instalação anterior (`~/Applications/Gopaz`) — AppImage v0.3.0 (2026-12-24)
 
 - `Gopaz.AppImage` (v0.3.0, 181.848.568 bytes, sha256 `c75e7075270380dffa85d697c4de8685fc8e20a4316ca7c8c8d278ed155d7b78`) baixado da release `v0.3.0` do GitHub e instalado em `~/Applications/Gopaz/Gopaz.AppImage` (0755).
 - Launcher `~/Applications/Gopaz/gopaz` agora exporta `GOPAZ_CONFIG=$DIR/config.json`, `GOPAZ_CACHE_DIR=$DIR/cache`, `GOPAZ_MODEL_DIR=$DIR/models` (se existir) e `GOPAZ_RUNTIME_DIR=$DIR/runtime` (se houver `NVIDIA/CUDA/libonnxruntime_providers_cuda.so`) e executa `"$DIR/Gopaz.AppImage" "$@"`. Launcher antigo preservado em `gopaz.launcher.v0.2`; `gopaz.bin`, `gopaz.bin.upstream`, `config.json`, `models/` (symlinks), `runtime/` e `cache/` mantidos.
