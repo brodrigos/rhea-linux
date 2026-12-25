@@ -167,11 +167,13 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 	} else if nWorkers <= 0 {
 		nWorkers = providerDefaultWorkers(provider, m.Kind, device)
 		if nWorkers <= 0 {
-			nWorkers = 2
+			freeGB := 0.0
 			if gpuID != -1 {
-				if free := detectFreeVRAMGB(gpuID); free > 0 && free < 12 {
-					nWorkers = 1
-				}
+				freeGB = detectFreeVRAMGB(gpuID)
+			}
+			nWorkers = autoWorkerCount(m.Kind, freeGB)
+			if nWorkers == 1 && freeGB > 0 {
+				Warnf("Only %.1f GB VRAM free on GPU %d; using 1 worker. Close other GPU applications for full speed.", freeGB, gpuID)
 			}
 		}
 	}
@@ -213,6 +215,12 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 	if patched, changed, perr := PatchReduceMeanFp32(raw); perr == nil && changed {
 		Debugf("inserted fp32 accumulation patch for fp16 ReduceMean")
 		raw = patched
+	}
+	if m.Kind == KindEnhance && providerNeedsCUDA(provider) {
+		if patched, changed, perr := PatchGridSampleFp32(raw); perr == nil && changed {
+			Debugf("moved fp16 GridSample to fp32 so the CUDA provider can run it")
+			raw = patched
+		}
 	}
 	if m.Kind == KindInterp {
 		if patched, changed, perr := PatchOutputFp16(raw); perr == nil && changed {
@@ -812,9 +820,11 @@ func tensorToFrameTyped(t *Tensor, w, h int, elemType int) (*Frame, error) {
 	f := &Frame{W: w, H: h, Data: make([]float32, n)}
 	if elemType == Float16 {
 		src := unsafeSliceU16(p, n)
-		for i := range n {
-			f.Data[i] = f16tof32(src[i])
-		}
+		parallelRows(n, func(s, e int) {
+			for i := s; i < e; i++ {
+				f.Data[i] = f16tof32(src[i])
+			}
+		})
 	} else {
 		src := unsafeSlice32(p, n)
 		copy(f.Data, src)
