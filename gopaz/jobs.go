@@ -38,6 +38,8 @@ type jobRequest struct {
 	RateControl     string             `json:"rateControl"`
 	Bitrate         int                `json:"bitrate"`
 	FPS             float64            `json:"fps"`
+	VMAFTarget      float64            `json:"vmafTarget"`
+	AV1Preset       int                `json:"av1Preset"`
 	QP              int                `json:"qp"`
 	Instances       int                `json:"instances"`
 	AudioCodec      string             `json:"audioCodec"`
@@ -67,6 +69,7 @@ func defaultJobRequest() jobRequest {
 	return jobRequest{
 		Mode: "enhance", Model: "proteus", Scale: 2, Factor: 2,
 		Encoder: "", Quality: "High", RateControl: "cq",
+		VMAFTarget: defaultVMAFTarget, AV1Preset: defaultAV1Preset,
 		AudioCodec: "copy", GPU: -2, Provider: "cuda", KColor: true, SceneThreshold: 6.5,
 		StartFrame: -1, EndFrame: -1, Sensitivity: 10, RDT: -1,
 	}
@@ -236,8 +239,25 @@ func resolveOutput(req *jobRequest) (*jobPlan, error) {
 	if req.Quality == "" {
 		req.Quality = "High"
 	}
+	if e.AutoVMAF {
+		if rc != "cq" {
+			return nil, fmt.Errorf("%s supports only CQ rate control", e.ID)
+		}
+		if req.VMAFTarget == 0 {
+			req.VMAFTarget = defaultVMAFTarget
+		}
+		if req.AV1Preset == 0 {
+			req.AV1Preset = defaultAV1Preset
+		}
+		if _, _, err := av1SearchSettings(EncodeOptions{VMAFTarget: req.VMAFTarget, AV1Preset: req.AV1Preset}); err != nil {
+			return nil, err
+		}
+	}
+	// The AV1 CRF is unknown until the VMAF search runs; the lowest valid CRF
+	// only lets BuildArgs check the remaining options here.
 	if _, err := BuildArgs(EncodeOptions{
 		EncoderID: e.ID, Quality: req.Quality, RateControl: rc, Bitrate: req.Bitrate, FPS: req.FPS,
+		VMAFTarget: req.VMAFTarget, AV1Preset: req.AV1Preset, AV1CRF: av1MinCRF,
 	}); err != nil {
 		return nil, err
 	}
@@ -355,6 +375,8 @@ func planPreview(req *jobRequest) (*jobPlan, error) {
 	req.RateControl = "cq"
 	req.Bitrate = 0
 	req.QP = 0
+	req.VMAFTarget = 0
+	req.AV1Preset = 0
 	req.AudioCodec = "none"
 	req.AudioBitrate = 0
 
@@ -471,6 +493,9 @@ func buildJobArgs(req *jobRequest, plan *jobPlan) []string {
 	if req.FPS > 0 {
 		args = append(args, "--fps", ftoa(req.FPS))
 	}
+	if plan.Encoder.AutoVMAF && req.RateControl == "cq" {
+		args = append(args, "--vmaf-target", ftoa(req.VMAFTarget), "--av1-preset", itoa(req.AV1Preset))
+	}
 	if req.AudioBitrate > 0 {
 		args = append(args, "--audio-bitrate", itoa(req.AudioBitrate))
 	}
@@ -575,6 +600,9 @@ func handleCreateJob(w http.ResponseWriter, r *http.Request) {
 		j.addLog("info", "Preview file: "+plan.OutputPath)
 	} else {
 		j.addLog("info", fmt.Sprintf("Settings: mode=%s model=%s encoder=%s container=%s", plan.Mode, plan.Model.Key, plan.Encoder.ID, ext))
+		if plan.Encoder.AutoVMAF && req.RateControl == "cq" {
+			j.addLog("info", fmt.Sprintf("AV1 VMAF target %.1f, preset %d", req.VMAFTarget, req.AV1Preset))
+		}
 		j.addLog("info", "Output file: "+plan.OutputPath)
 	}
 	j.addLog("info", "Command: gopaz "+formatCommand(args))

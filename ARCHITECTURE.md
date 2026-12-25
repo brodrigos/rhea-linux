@@ -40,7 +40,7 @@ The code is split by responsibility rather than by feature. Model contract, infe
 | Pipelines | `upscale.go`, `interpolate.go`, `interp_worker.go` | Window assembly, frame loop, output |
 | Model runtime | `model.go`, `tz.go`, `onnxpatch.go`, `runner.go`, `tiling.go`, `enhance_plan.go` | Registry, container, graph patches, sessions, tile plans |
 | ORT binding | `ort.go`, `offsets.go`, `ortinit.go`, `provider.go` | C ABI, runtime discovery, providers |
-| Media I/O | `video.go`, `audio.go`, `encode.go` | ffmpeg/ffprobe subprocesses |
+| Media I/O | `video.go`, `audio.go`, `encode.go`, `av1search.go` | ffmpeg/ffprobe subprocesses, VMAF-targeted CRF search |
 | Support | `frame.go`, `color.go`, `stream.go`, `f16.go`, `unsafe.go`, `parallel.go`, `gpu.go`, `range.go`, `log.go` | Frames, color, channels, parallel loops, VRAM, ranges, logs |
 
 Pipeline stages:
@@ -350,15 +350,17 @@ Enhancement applies keepColor and RGB24 conversion in one fused pass over the ou
 
 Encoding writes a temporary video, then a second ffmpeg pass muxes the source audio. Slow motion slows audio by `1/factor`; `atempo` is split into 0.5..100 stages. `copy` becomes AAC for slow motion. With a frame range, audio uses the same `-ss`/`-t` interval. A mux failure logs a warning and keeps the video without audio.
 
-The encoder registry covers H.264, software H.264, H.265, H.265 Main10, AV1, AV1 10-bit, ProRes 422 HQ/422/422 LT, FFV1 10-bit 4:4:4/4:2:0 and VP9.
+The encoder registry covers H.264, software H.264, H.265, H.265 Main10, AV1 NVENC (8-bit and 10-bit), AV1 SVT-AV1 10-bit, ProRes 422 HQ/422/422 LT, FFV1 10-bit 4:4:4/4:2:0 and VP9.
 
 | Rate control | Behavior |
 |---|---|
-| `cq` | NVENC uses `constqp`; H.264 High/Mid/Low map to 18/25/28, H.265 to 15/25/28; encoders without CQP use defaults |
+| `cq` | NVENC uses `constqp`; H.264 High/Mid/Low map to 18/25/28, H.265 to 15/25/28; encoders without CQP use defaults; `av1-svt-10bit` searches the CRF for the VMAF target |
 | `cbr` | Constant bitrate at `-b:v <N>M` |
 | `vbr` | Variable bitrate with a quality target and maximum rate |
 
 Encoder input is RGB24; 10-bit encoders convert from 8-bit. Default `auto` probes H.265 NVENC, H.264 NVENC, then software H.264. NVENC requires an NVIDIA GPU; other GPUs use software encoders.
+
+`av1-svt-10bit` uses `libsvtav1` with `yuv420p10le` in CQ mode only. Before the final encode, `av1search.go` plans up to three sample windows of about 5 output seconds each, spread evenly inside the job's frame range (a single window covering the job when it is short, and source spans divided by the slow-motion factor for interpolation). Each window runs through the normal enhance or interpolation pipeline, including output resolution and `--fps`, producing a lossless FFV1 10-bit 4:2:0 reference clip in a temporary folder under the output folder. Candidate CRFs are encoded with the same `BuildArgs` arguments as the final AV1 encode and compared to the reference with ffmpeg's `libvmaf` filter (`vmaf_v0.6.1`, or `vmaf_4k_v0.6.1` for outputs at least 3840x2160 wide or 2160 high); the frame-weighted mean is the sample VMAF. A binary search over the integer SVT-AV1 CRF range 1-63 returns the highest CRF whose VMAF meets the target (50-100, default 95). The range starts at 1 because ffmpeg's libsvtav1 treats CRF 0 (and fractions rounded to 0) as unset and falls back to the encoder default; `BuildArgs` accepts only integer CRF 1-63. The chosen CRF and preset (8, 6 or 4, default 8) are logged and passed to the final encode. If even CRF 1 stays below the target, a warning is logged and CRF 1 (highest quality) is used. A missing `libvmaf` filter or VMAF score aborts with a clear error. Temporary samples are removed when the search ends.
 
 Frame ranges:
 

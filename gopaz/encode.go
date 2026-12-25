@@ -25,6 +25,8 @@ type EncoderSpec struct {
 	HasCQP bool
 	// RateControl reports whether the encoder supports cbr/vbr rate control.
 	RateControl bool
+	// AutoVMAF marks encoders that pick the CRF for a VMAF target in CQ mode.
+	AutoVMAF bool
 }
 
 // EncoderRegistry returns every encoder indexed by ID.
@@ -78,6 +80,11 @@ func EncoderRegistry() map[string]*EncoderSpec {
 			ID: "av1-10bit-win-nvidia", Desc: "AV1, NVENC, 10bit",
 			Base:       strings.Fields("-c:v av1_nvenc -preset p6 -tile-columns 2 -tile-rows 2 -pix_fmt p010le"),
 			Extensions: []string{"mkv", "webm", "mp4"}, HasCQP: false, RateControl: true,
+		},
+		"av1-svt-10bit": {
+			ID: "av1-svt-10bit", Desc: "AV1, SVT-AV1, 10bit",
+			Base:       strings.Fields("-c:v libsvtav1 -pix_fmt yuv420p10le"),
+			Extensions: []string{"mkv", "webm", "mp4"}, AutoVMAF: true,
 		},
 		"prores-422-hq-win": {
 			ID: "prores-422-hq-win", Desc: "ProRes 422 HQ, 10bit, mov",
@@ -150,7 +157,7 @@ func EncoderIDs() []string {
 	return []string{
 		"h264-main-win-nvidia", "h264-main-sw", "h265-main-win-nvidia", "h265-main10-win-nvidia",
 		"h264-main-win-qsv", "h265-main-win-qsv",
-		"av1-win-nvidia", "av1-10bit-win-nvidia",
+		"av1-win-nvidia", "av1-10bit-win-nvidia", "av1-svt-10bit",
 		"prores-422-hq-win", "prores-422-std-win", "prores-422-lt-win",
 		"ffv1-10bit-444", "ffv1-10bit-420", "vp9-best",
 	}
@@ -167,6 +174,12 @@ type EncodeOptions struct {
 	RateControl string
 	// Bitrate is the target bitrate in Mbps for cbr/vbr.
 	Bitrate int
+	// VMAFTarget is the minimum VMAF score for the AV1 CRF search, 0 = 95.
+	VMAFTarget float64
+	// AV1Preset is the SVT-AV1 preset 4, 6 or 8; 0 = 8.
+	AV1Preset int
+	// AV1CRF is the integer SVT-AV1 CRF 1-63 found by the VMAF search.
+	AV1CRF int
 	// FPS is the output frame rate; 0 keeps the source rate. When set, the
 	// encoder resamples frames with the ffmpeg fps filter, keeping duration.
 	FPS float64
@@ -235,6 +248,19 @@ func BuildArgs(opt EncodeOptions) ([]string, error) {
 				args = append(args, "-qp", fmt.Sprintf("%d", qp))
 			}
 		}
+		if e.AutoVMAF {
+			preset := opt.AV1Preset
+			if preset == 0 {
+				preset = defaultAV1Preset
+			}
+			if preset != 4 && preset != 6 && preset != 8 {
+				return nil, fmt.Errorf("AV1 preset must be 4, 6 or 8, got %d", opt.AV1Preset)
+			}
+			if opt.AV1CRF < av1MinCRF || opt.AV1CRF > av1MaxCRF {
+				return nil, fmt.Errorf("AV1 CRF must be between %d and %d, got %d", av1MinCRF, av1MaxCRF, opt.AV1CRF)
+			}
+			args = append(args, "-preset", strconv.Itoa(preset), "-crf", strconv.Itoa(opt.AV1CRF))
+		}
 	case "cbr":
 		if !e.RateControl {
 			return nil, fmt.Errorf("encoder %s does not support cbr", e.ID)
@@ -270,7 +296,7 @@ func BuildArgs(opt EncodeOptions) ([]string, error) {
 		}
 		args = append(args, "-vf", "fps="+strconv.FormatFloat(opt.FPS, 'f', -1, 64))
 	}
-	if e.HasCQP {
+	if e.HasCQP || e.AutoVMAF {
 		args = append(args, "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv")
 		switch {
 		case strings.HasPrefix(e.ID, "h265"):

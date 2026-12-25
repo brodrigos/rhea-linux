@@ -12,7 +12,7 @@ import (
 )
 
 // version is the CLI version.
-const version = "v0.3.3"
+const version = "v0.3.4"
 
 // globalFlagAction classifies global help and version flags anywhere in the CLI args.
 func globalFlagAction(args []string) string {
@@ -163,6 +163,8 @@ func usage() {
 	helpOption("--rate-control <mode>", "Rate control cq, cbr, vbr (default cq)")
 	helpOption("--bitrate <Mbps>", "Bitrate for cbr/vbr")
 	helpOption("--fps <N>", "Output frame rate, e.g. 60, 90, 120 (0 = same as source)")
+	helpOption("--vmaf-target <n>", "AV1 SVT-AV1 VMAF target in CQ, 50-100 (default 95)")
+	helpOption("--av1-preset <n>", "SVT-AV1 preset 4, 6 or 8 (default 8)")
 	helpOption("--audio-codec <name>", "Audio codec copy, aac, ac3, pcm, vorbis, none (default copy)")
 	helpOption("--audio-bitrate <kbps>", "Audio bitrate (default 320)")
 }
@@ -196,6 +198,8 @@ func cmdUpscale(args []string) error {
 	rc := fs.String("rate-control", "cq", "rate control cq/cbr/vbr")
 	bitrate := fs.Int("bitrate", 0, "bitrate in Mbps")
 	fps := fs.Float64("fps", 0, "output frame rate, 0 = same as source")
+	vmafTarget := fs.Float64("vmaf-target", defaultVMAFTarget, "AV1 VMAF target for CQ, 50-100")
+	av1Preset := fs.Int("av1-preset", defaultAV1Preset, "SVT-AV1 preset 4/6/8")
 	audioCodec := fs.String("audio-codec", "copy", "audio codec copy/aac/ac3/pcm/vorbis/none")
 	audioBitrate := fs.Int("audio-bitrate", 0, "audio bitrate in kbps")
 	denoise := fs.Float64("denoise", 0, "reduce noise")
@@ -240,7 +244,7 @@ func cmdUpscale(args []string) error {
 		Provider: Provider(*provider), Device: *device, VideoDevice: *videoDevice,
 		KColor: *kcolor != 0, SceneThreshold: *sceneThreshold,
 		StartFrame: *start, EndFrame: *end,
-		Encode:    EncodeOptions{EncoderID: *encID, Quality: *quality, QP: *qp, RateControl: *rc, Bitrate: *bitrate, FPS: *fps},
+		Encode:    EncodeOptions{EncoderID: *encID, Quality: *quality, QP: *qp, RateControl: *rc, Bitrate: *bitrate, FPS: *fps, VMAFTarget: *vmafTarget, AV1Preset: *av1Preset},
 		AudioMode: *audioCodec, AudioBitrate: *audioBitrate,
 	}
 	return RunUpscale(job)
@@ -274,6 +278,8 @@ func cmdInterpolate(args []string) error {
 	rc := fs.String("rate-control", "cq", "rate control cq/cbr/vbr")
 	bitrate := fs.Int("bitrate", 0, "bitrate in Mbps")
 	fps := fs.Float64("fps", 0, "output frame rate, 0 = same as source")
+	vmafTarget := fs.Float64("vmaf-target", defaultVMAFTarget, "AV1 VMAF target for CQ, 50-100")
+	av1Preset := fs.Int("av1-preset", defaultAV1Preset, "SVT-AV1 preset 4/6/8")
 	audioCodec := fs.String("audio-codec", "copy", "audio codec copy/aac/ac3/pcm/vorbis/none")
 	audioBitrate := fs.Int("audio-bitrate", 0, "audio bitrate in kbps")
 	fs.Parse(args)
@@ -298,7 +304,7 @@ func cmdInterpolate(args []string) error {
 		Provider: Provider(*provider), Device: *device, VideoDevice: *videoDevice,
 		Instances: *instances, Workers: *workers, RDT: *rdt, Sensitivity: *sensitivity, VramGB: *vram, DeviceVRAMGB: *gpuVRAM,
 		StartFrame: *start, EndFrame: *end,
-		Encode:    EncodeOptions{EncoderID: *encID, Quality: *quality, QP: *qp, RateControl: *rc, Bitrate: *bitrate, FPS: *fps},
+		Encode:    EncodeOptions{EncoderID: *encID, Quality: *quality, QP: *qp, RateControl: *rc, Bitrate: *bitrate, FPS: *fps, VMAFTarget: *vmafTarget, AV1Preset: *av1Preset},
 		AudioMode: *audioCodec, AudioBitrate: *audioBitrate,
 	}
 	return RunInterpolate(job)

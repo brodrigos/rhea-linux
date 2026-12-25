@@ -20,7 +20,7 @@ Gopaz 在 Windows 本地运行 Topaz Video AI 模型。核心是纯 Go，无 cgo
 - **分辨率控制** — Rhea / Rhea XL 以原生 4x 推理并可输出 1x、2x 或 4x；所有增强模型都支持自定义输出分辨率（`--width`/`--height` 或界面中的 Width/Height）。
 - **插帧** — Apollo 和 Aion，支持 2x 到 16x 慢放，包含场景切换感知和重复帧替换。
 - **后端** — CUDA、TensorRT、DirectML 使用 GPU，OpenVINO 支持 GPU/NPU，另有 CPU 回退。推理后端和视频编码器互相独立。
-- **编码** — NVIDIA NVENC 和 Intel Quick Sync 的 H.264/H.265，以及软件 H.264、VP9、FFV1；音频支持 copy、AAC、AC3、PCM、Vorbis，慢放音频自动变速。
+- **编码** — NVIDIA NVENC 和 Intel Quick Sync 的 H.264/H.265，以及软件 H.264、VP9、FFV1 和 AV1 SVT-AV1 10-bit（`av1-svt-10bit`）；音频支持 copy、AAC、AC3、PCM、Vorbis，慢放音频自动变速。AV1 SVT-AV1 在 CQ 模式下按 VMAF 目标（`--vmaf-target`，默认 95）自动选 CRF，预设 8、6 或 4（`--av1-preset`）：用 ffmpeg 内置的 `libvmaf` 对处理后的视频最多 3 段无损采样打分，最终编码采用满足目标且文件最小的最高 CRF，无需其他软件。
 - **便携** — 一个可执行文件加可选的运行时和模型包。缺少的后端和模型不会显示在 UI 中，放好对应文件夹后刷新即可。
 - **状态保存** — 模型、每个模型各自的参数、后端、编码器、输出选项和日志面板状态都会从 `config.json` 恢复。
 - **自动更新** — AppImage 版本启动时会检查 GitHub Releases，在后台下载新版本，校验大小和 SHA-256，然后原子替换当前 AppImage。顶栏显示进度和 **重启以更新** 按钮；点击版本号可手动检查。
@@ -45,11 +45,11 @@ Gopaz 共实现这 9 个模型，暂不支持 Iris、Theia、Artemis。推理管
 
 ### Linux AppImage（fork）
 
-到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.3-x86_64.AppImage`：
+到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.4-x86_64.AppImage`：
 
 ```bash
-chmod +x Gopaz-v0.3.3-x86_64.AppImage
-./Gopaz-v0.3.3-x86_64.AppImage
+chmod +x Gopaz-v0.3.4-x86_64.AppImage
+./Gopaz-v0.3.4-x86_64.AppImage
 ```
 
 它打开原生桌面窗口（GTK3 + WebKit2GTK），不启动浏览器。AppImage 内置 ffmpeg、GStreamer 插件、WebKitGTK 库及辅助进程（打过补丁的 `libwebkit2gtk` 从 `/tmp/.gopaz-webkit-4.1` 加载，该链接指向包内目录）、schema、图标和 CPU 版 ONNX Runtime。需要带有常见基础库的 X11/Wayland 桌面（glibc、libstdc++、X11/Wayland、GL、fontconfig 不打包），并且 **glibc ≥ 2.44**（在 Arch Linux 上构建并测试）。模型不随包分发（Topaz 许可）：放到 `~/.local/share/Gopaz/models`、`~/Applications/Gopaz/models`、`$PWD/models` 或设置 `GOPAZ_MODEL_DIR`。CUDA 可选：位于 `~/.local/share/Gopaz/runtime`、`~/Applications/Gopaz/runtime`、`$PWD/runtime` 或 `GOPAZ_RUNTIME_DIR` 的外部运行时（`NVIDIA/CUDA`、`NVIDIA/Compute`）会被自动检测；否则使用内置 CPU 运行时。
@@ -150,6 +150,7 @@ gopaz serve --port 9000 --no-open
 gopaz upscale -i input.mp4 -o output.mp4 --model proteus --scale 2 --encoder h264-main-sw
 gopaz upscale -i input.mp4 -o output.mp4 --model rhea --scale 1 --width 1280 --provider cuda
 gopaz upscale -i input.mp4 -o output.mp4 --model rhea --scale 2 --fps 60
+gopaz upscale -i input.mp4 -o output.mkv --model rhea --scale 2 --encoder av1-svt-10bit --vmaf-target 95 --av1-preset 8
 gopaz interpolate -i input.mp4 -o output.mp4 --model aion --factor 4 --sensitivity 65
 ```
 
@@ -167,6 +168,8 @@ Proteus 参数是 `--deblur`、`--denoise`、`--detail`、`--dehalo`、`--sharpe
 | `--encoder <id>` | `gopaz encoders` 中的编码器，默认自动选择 |
 | `--quality`、`--rate-control`、`--bitrate`、`--qp` | 编码质量和码率控制 |
 | `--fps <N>` | 输出帧率，例如 60、90、120（1–240）；0 = 与源相同。用 ffmpeg fps 滤镜重采样帧，时长保持不变 |
+| `--vmaf-target <n>` | AV1 SVT-AV1 CQ 的 VMAF 目标，50–100（默认 95）；Gopaz 搜索满足目标且文件最小的 CRF |
+| `--av1-preset <n>` | SVT-AV1 预设 4、6 或 8（默认 8；越小越慢、文件越小） |
 | `--scale 1 / 2 / 4` | 增强模型的输出倍率（Rhea/Rhea XL 的 1x/2x 由原生 4x 缩放） |
 | `--width`、`--height` | `upscale` 的自定义输出像素尺寸；0 = 自动，只填一边时按宽高比推算另一边，数值必须为偶数 |
 | `--start`、`--end` | 只处理指定帧范围 |

@@ -55,6 +55,7 @@ type encoderInfo struct {
 	Extensions  []string `json:"extensions"`
 	HasCQP      bool     `json:"hasCqp"`
 	RateControl bool     `json:"rateControl"`
+	AutoVMAF    bool     `json:"autoVmaf"`
 }
 
 type providerInfo struct {
@@ -64,11 +65,13 @@ type providerInfo struct {
 }
 
 type defaultsInfo struct {
-	Encoder      string `json:"encoder"`
-	Quality      string `json:"quality"`
-	RateControl  string `json:"rateControl"`
-	AudioCodec   string `json:"audioCodec"`
-	AudioBitrate int    `json:"audioBitrate"`
+	Encoder      string  `json:"encoder"`
+	Quality      string  `json:"quality"`
+	RateControl  string  `json:"rateControl"`
+	AudioCodec   string  `json:"audioCodec"`
+	AudioBitrate int     `json:"audioBitrate"`
+	VMAFTarget   float64 `json:"vmafTarget"`
+	AV1Preset    int     `json:"av1Preset"`
 }
 
 type configResponse struct {
@@ -290,12 +293,13 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 		e := EncoderRegistry()[id]
 		out.Encoders = append(out.Encoders, encoderInfo{
 			ID: e.ID, Desc: e.Desc, Extensions: e.Extensions,
-			HasCQP: e.HasCQP, RateControl: e.RateControl,
+			HasCQP: e.HasCQP, RateControl: e.RateControl, AutoVMAF: e.AutoVMAF,
 		})
 	}
 	out.Defaults = defaultsInfo{
 		Encoder: defaultEncoder(localTool("ffmpeg")), Quality: "High",
 		RateControl: "cq", AudioCodec: "copy", AudioBitrate: 320,
+		VMAFTarget: defaultVMAFTarget, AV1Preset: defaultAV1Preset,
 	}
 	gpus := cudaDevices()
 	dml := dmlDevices()

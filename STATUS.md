@@ -1,6 +1,6 @@
 # Rhea-Linux — Status do port
 
-Última atualização: 2026-12-25 (v0.3.3: pipeline de enhance com buffers reaproveitados, keepColor fundido e --fps / campo Frame rate)
+Última atualização: 2026-12-25 (v0.3.4: AV1 SVT-AV1 10-bit com busca de CRF por VMAF; v0.3.3: pipeline de enhance com buffers reaproveitados, keepColor fundido e --fps / campo Frame rate)
 
 ## Ambiente
 - **Host**: Linux, RTX 3070 Ti 8 GB, driver 620.85.02
@@ -32,6 +32,31 @@
 12. `gopaz devices` no Linux mostra `(NVIDIA driver (nvcuda.dll) not found)`: `cudadev_other.go` retorna `nil` e a mensagem em `main.go:342` é fixa do Windows. Só cosmético — a inferência CUDA funciona com `--provider cuda`.
 
 ## Alterações no código
+
+### Rodada 2026-12-25 (v0.3.4 — AV1 SVT-AV1 10-bit com busca de CRF por VMAF)
+| Arquivo | Mudança |
+|---|---|
+| `encode.go` | encoder `av1-svt-10bit` (`libsvtav1`, `yuv420p10le`, mkv/webm/mp4, `AutoVMAF`, só CQ); `EncodeOptions.VMAFTarget/AV1Preset/AV1CRF`; `BuildArgs` adiciona `-preset 4/6/8` (padrão 8), `-crf` inteiro 1–63 (0 e negativos rejeitados: no libsvtav1 do ffmpeg, 0 = não definido → CRF padrão 35) e tags de cor bt709 |
+| `av1search.go` (novo) | planeja até 3 amostras de ~5 s de saída dentro do range (span fonte dividido pelo fator na interpolação); renderiza amostras lossless FFV1 10-bit 4:2:0 do vídeo processado; codifica candidatos com o mesmo `BuildArgs` e mede VMAF com `libvmaf` embutido no ffmpeg (`vmaf_v0.6.1`, `vmaf_4k_v0.6.1` ≥ 4K, `n_threads`); média ponderada por frames; busca binária em CRF inteiro 1–63; alvo inatingível → avisa e usa CRF 1 (maior qualidade); pasta temp `.gopaz-av1-*` dentro da pasta de saída, apagada ao fim |
+| `upscale.go`, `interpolate.go` | antes do encode final, com `av1-svt-10bit` + CQ, gera as amostras chamando o próprio pipeline (mesmo modelo/resolução/`--fps`, áudio none) via `av1SampleJob` e aplica o CRF encontrado |
+| `main.go` | flags `--vmaf-target` (padrão 95) e `--av1-preset` (padrão 8) em `upscale`/`interpolate` e no help |
+| `jobs.go`, `serve.go`, `config.go` | `jobRequest`/`AppState` ganham `vmafTarget`/`av1Preset` (padrões 95/8); validação de alvo 50–100 e preset 4/6/8; `buildJobArgs` repassa as flags; `/api/config` expõe `encoders[].autoVmaf` e `defaults.vmafTarget/av1Preset` |
+| `web/index.html`, `web/app.js` | campos "VMAF target" e "AV1 preset" (8/6/4) no grupo Output, visíveis só com encoder autoVMAF + CQ; i18n EN/ZH; `buildRequest`/`buildSettings`/`applySettings` e dica de CLI |
+| `encode_test.go`, `av1search_test.go` (novo), `jobs_test.go`, `config_test.go` | testes de `BuildArgs` SVT-AV1, janelas de amostra, busca binária (alvo exato, refinamento, topo 63, inatingível, curva plana, erros), orquestração com pesos/limpeza, validação no `resolveOutput`, flags do job e persistência |
+
+**Validação (2026-12-25, host x86_64, RTX 3070 Ti, ffmpeg n9.1 do host — mesmo build empacotado no AppImage, com `libsvtav1` 4.3.0 e `libvmaf`):**
+- [x] `CGO_ENABLED=0 go test -count=1 ./...` verde; `node --check gopaz/web/app.js` OK; `go vet` só com os avisos pré-existentes de `unsafe.Pointer` em `ort.go`
+- [x] Auditoria (`freebuff-auditor`, 1x): apontou que `-crf` do libsvtav1 é inteiro 1–63 e que 0/≤0,5 viram o CRF padrão 35 (confirmado no ffmpeg do host: 0→35,00; 1→1,00; 42→42,00); corrigido: busca inteira 1–63 (sem grade 0,25 nem tolerância +0,05), `BuildArgs` exige inteiro 1–63, fallback em CRF 1 em vez de 0, `av1SampleJob` removeu a duplicação nos pipelines, guarda em `encoderById` no JS; testes e docs ajustados
+- [x] Busca unitária: CRF 1 é encontrado quando só ele atinge o alvo; alvo inatingível devolve CRF 1; CRF 0/-1/64 rejeitados em `BuildArgs`
+- [x] E2E Rhea/CUDA, clipe 320×240 30 fps 30 frames H.264+AAC, `--scale 2 --encoder av1-svt-10bit --vmaf-target 95 --av1-preset 8`: 1 amostra (frames 0–29), 6 avaliações inteiras → **CRF 42, VMAF 95,40**; saída AV1 Main `yuv420p10le` 640×480 + AAC, 30 frames, 1,044 s, 53.489 bytes; sem pasta `.gopaz-av1-*` restante
+- [x] E2E alvo inatingível (`--vmaf-target 100 --av1-preset 8`): 6 avaliações (CRF 32→1, nenhuma ≥ 100), aviso "CRF 1 reaches VMAF 96.73, below target 100.00; using CRF 1"; saída 1.312.453 bytes (CRF 1 real; antes do fix, CRF 0 virava 35 e gerava 77.476 bytes)
+- [x] E2E clipe longo 160×90 30 fps 480 frames 16 s H.264+AAC, `--scale 1 --av1-preset 6 --vmaf-target 95`: **3 amostras** (frames 5–154, 165–314, 325–474), 6 avaliações → **CRF 38, VMAF 95,28**; saída AV1 10-bit 160×90 480 frames 16,045 s + AAC, 350.889 bytes; 2m32s
+- [x] Job pela API (`POST /api/jobs`, preset 4, alvo 96): `--vmaf-target 96 --av1-preset 4` no comando, log "AV1 VMAF target 96.0, preset 4", 6 avaliações → **CRF 42, VMAF 96,07**, saída AV1 10-bit 640×480 + AAC, 44.732 bytes, `done`
+- [x] `/api/config`: `av1-svt-10bit` com `autoVmaf: true`, `hasCqp: false`, `rateControl: false`, extensões mkv/webm/mp4; `defaults.vmafTarget/av1Preset` = 95/8; `POST /api/settings` persiste 96.5/4 no `config.json`
+- [x] Validação: `--vmaf-target 120` → "VMAF target must be between 50 and 100, got 120" (exit 1); `--av1-preset 5` → "AV1 preset must be 4, 6 or 8, got 5" (exit 1)
+- [~] `interpolate` com AV1: janelas e integração cobertas por testes unitários; E2E não rodado (Apollo/Aion sem pesos neste host)
+- [~] UI: HTML/JS conferidos por `node --check`, `/api/config` e job pela API; a janela nativa não foi aberta nesta rodada
+- [ ] AppImage v0.3.4, release e instalação em `~/Applications/Gopaz`: ver seção abaixo
 
 ### Rodada 2026-12-25 (v0.3.3 — pipeline de enhance: buffers reaproveitados, keepColor fundido e --fps)
 | Arquivo | Mudança |

@@ -50,6 +50,18 @@ func duplicateThreshold(sensitivity int) float64 {
 	return float64(sensitivity) / duplicateSensitivityScale
 }
 
+// av1SampleJob returns a copy of the job that renders one lossless AV1 search
+// sample (same model, factor and frame rate, no audio) to out.
+func (job InterpJob) av1SampleJob(out string, w av1SampleWindow) InterpJob {
+	sample := job
+	sample.Output = out
+	sample.StartFrame, sample.EndFrame = w.Start, w.End
+	sample.AudioMode = "none"
+	sample.AudioBitrate = 0
+	sample.Encode = av1SampleEncodeOptions(job.Encode, job.Ffmpeg)
+	return sample
+}
+
 // RunInterpolate runs the interpolation pipeline.
 func RunInterpolate(job InterpJob) error {
 	startAll := time.Now()
@@ -90,6 +102,19 @@ func RunInterpolate(job InterpJob) error {
 	audioStart, audioDuration := sourceAudioTrim(info, fr, total, rangeSpecified)
 	if err := os.MkdirAll(filepath.Dir(job.Output), 0o755); err != nil {
 		return fmt.Errorf("failed to create output folder: %w", err)
+	}
+	if encoderUsesAV1Search(job.Encode) {
+		baseStart := 0
+		if fr.Start >= 0 {
+			baseStart = fr.Start
+		}
+		crf, err := searchAV1ForJob(job.Encode, job.Ffmpeg, fw, fh, baseStart, total, n, info.FPS, filepath.Dir(job.Output), func(w av1SampleWindow, out string) error {
+			return RunInterpolate(job.av1SampleJob(out, w))
+		})
+		if err != nil {
+			return err
+		}
+		job.Encode.AV1CRF = crf
 	}
 
 	cfg := UpscaleConfig{

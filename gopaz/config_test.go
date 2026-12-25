@@ -67,6 +67,17 @@ func TestSaveAppStatePersistsPreviewDuration(t *testing.T) {
 	}
 }
 
+func TestSaveAppStatePersistsAV1VMAF(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("GOPAZ_CONFIG", path)
+	loadAppConfig()
+	saveAppState(AppState{Model: "proteus", VMAFTarget: 97.5, AV1Preset: 6})
+	got := loadAppConfig().State
+	if got.VMAFTarget != 97.5 || got.AV1Preset != 6 {
+		t.Fatalf("AV1 settings not persisted: target=%v preset=%d", got.VMAFTarget, got.AV1Preset)
+	}
+}
+
 func TestSaveAppStateModelParams(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	t.Setenv("GOPAZ_CONFIG", path)

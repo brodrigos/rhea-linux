@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"slices"
+	"strconv"
 	"testing"
 )
 
@@ -65,5 +66,65 @@ func TestBuildArgsFPS(t *testing.T) {
 func TestDefaultEncoderFallback(t *testing.T) {
 	if got := defaultEncoder(""); got != "h264-main-sw" {
 		t.Fatalf("defaultEncoder fallback = %q", got)
+	}
+}
+
+// TestAV1SVTEncoderArgs checks the SVT-AV1 10-bit encoder and its CQ args.
+func TestAV1SVTEncoderArgs(t *testing.T) {
+	e, err := GetEncoder("av1-svt-10bit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e.AutoVMAF || e.HasCQP || e.RateControl {
+		t.Fatalf("av1-svt-10bit flags = %+v", e)
+	}
+	for _, ext := range []string{"mkv", "webm", "mp4"} {
+		if !slices.Contains(e.Extensions, ext) {
+			t.Fatalf("av1-svt-10bit missing extension %s: %v", ext, e.Extensions)
+		}
+	}
+	if !slices.Contains(EncoderIDs(), "av1-svt-10bit") {
+		t.Fatalf("EncoderIDs missing av1-svt-10bit: %v", EncoderIDs())
+	}
+	args, err := BuildArgs(EncodeOptions{EncoderID: e.ID, RateControl: "cq", AV1CRF: 23})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range [][]string{
+		{"-c:v", "libsvtav1"}, {"-pix_fmt", "yuv420p10le"},
+		{"-preset", "8"}, {"-crf", "23"},
+		{"-color_primaries", "bt709"}, {"-colorspace", "bt709"},
+	} {
+		i := slices.Index(args, want[0])
+		if i < 0 || i+1 >= len(args) || args[i+1] != want[1] {
+			t.Fatalf("args missing %v: %v", want, args)
+		}
+	}
+	for _, preset := range []int{4, 6, 8} {
+		args, err = BuildArgs(EncodeOptions{EncoderID: e.ID, RateControl: "cq", AV1CRF: 1, AV1Preset: preset})
+		if err != nil {
+			t.Fatalf("preset %d: %v", preset, err)
+		}
+		i := slices.Index(args, "-preset")
+		if i < 0 || args[i+1] != strconv.Itoa(preset) {
+			t.Fatalf("preset %d args = %v", preset, args)
+		}
+		if i := slices.Index(args, "-crf"); i < 0 || args[i+1] != "1" {
+			t.Fatalf("crf 1 args = %v", args)
+		}
+	}
+	if _, err := BuildArgs(EncodeOptions{EncoderID: e.ID, RateControl: "cq", AV1CRF: 30, AV1Preset: 5}); err == nil {
+		t.Fatal("expected invalid preset error")
+	}
+	// CRF 0 is unset in libsvtav1, so 0 and negatives are rejected.
+	for _, bad := range []int{-1, 0, 64} {
+		if _, err := BuildArgs(EncodeOptions{EncoderID: e.ID, RateControl: "cq", AV1CRF: bad}); err == nil {
+			t.Fatalf("crf %d: expected error", bad)
+		}
+	}
+	for _, rc := range []string{"cbr", "vbr"} {
+		if _, err := BuildArgs(EncodeOptions{EncoderID: e.ID, RateControl: rc, Bitrate: 10, AV1CRF: 30}); err == nil {
+			t.Fatalf("%s: expected error", rc)
+		}
 	}
 }

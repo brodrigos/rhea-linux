@@ -50,6 +50,18 @@ func (job UpscaleJob) runnerConfig(fw, fh int) UpscaleConfig {
 	}
 }
 
+// av1SampleJob returns a copy of the job that renders one lossless AV1 search
+// sample (same model, output size and frame rate, no audio) to out.
+func (job UpscaleJob) av1SampleJob(out string, w av1SampleWindow) UpscaleJob {
+	sample := job
+	sample.Output = out
+	sample.StartFrame, sample.EndFrame = w.Start, w.End
+	sample.AudioMode = "none"
+	sample.AudioBitrate = 0
+	sample.Encode = av1SampleEncodeOptions(job.Encode, job.Ffmpeg)
+	return sample
+}
+
 // RunUpscale runs the upscale and restoration pipeline.
 func RunUpscale(job UpscaleJob) error {
 	info, err := ProbeVideo(job.Ffprobe, job.Input)
@@ -85,6 +97,23 @@ func RunUpscale(job UpscaleJob) error {
 	audioStart, audioDuration := sourceAudioTrim(info, fr, total, rangeSpecified)
 	if err := os.MkdirAll(filepath.Dir(job.Output), 0o755); err != nil {
 		return fmt.Errorf("failed to create output folder: %w", err)
+	}
+	outW, outH, err := resolveOutputSize(fw, fh, job.Scale, job.Width, job.Height)
+	if err != nil {
+		return err
+	}
+	if encoderUsesAV1Search(job.Encode) {
+		baseStart := 0
+		if fr.Start >= 0 {
+			baseStart = fr.Start
+		}
+		crf, err := searchAV1ForJob(job.Encode, job.Ffmpeg, outW, outH, baseStart, total, 1, info.FPS, filepath.Dir(job.Output), func(w av1SampleWindow, out string) error {
+			return RunUpscale(job.av1SampleJob(out, w))
+		})
+		if err != nil {
+			return err
+		}
+		job.Encode.AV1CRF = crf
 	}
 
 	so := job.Model.Temporal
@@ -127,10 +156,6 @@ func RunUpscale(job UpscaleJob) error {
 		}
 	}
 
-	outW, outH, err := resolveOutputSize(fw, fh, job.Scale, job.Width, job.Height)
-	if err != nil {
-		return err
-	}
 	nativeScale := r.NativeScale()
 	nativeW, nativeH := fw*nativeScale, fh*nativeScale
 	if err := ValidateEncoderSize(job.Encode.EncoderID, outW, outH); err != nil {

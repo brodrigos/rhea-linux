@@ -151,6 +151,8 @@
         <label class="field"><span data-i18n="settings.audio">Audio</span><select id="audioSelect"><option value="copy" data-i18n="settings.audioCopy">Copy</option><option value="aac">AAC</option><option value="ac3">AC3</option><option value="pcm">PCM</option><option value="vorbis">Vorbis</option><option value="none" data-i18n="settings.audioNone">None</option></select></label>
         <label class="field" id="audioBitrateField" hidden><span data-i18n="settings.audioBitrate">Audio bitrate kbps</span><input id="audioBitrateInput" type="number" min="32" step="16" value="320"></label>
         <label class="field"><span data-i18n="settings.fps">Frame rate</span><input id="fpsInput" type="number" min="1" max="240" step="1" placeholder="Same as source" data-i18n-placeholder="settings.fpsSource"></label>
+        <label class="field" id="vmafField" hidden><span data-i18n="settings.vmafTarget">VMAF target</span><input id="vmafInput" type="number" min="50" max="100" step="0.5" value="95"></label>
+        <label class="field" id="av1PresetField" hidden><span data-i18n="settings.av1Preset">AV1 preset</span><select id="av1PresetSelect"><option value="8">8</option><option value="6">6</option><option value="4">4</option></select></label>
       </div>
 
       <details class="advanced" id="advancedPanel">

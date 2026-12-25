@@ -33,6 +33,8 @@ type AppState struct {
 	RateControl     string                        `json:"rateControl"`
 	Bitrate         int                           `json:"bitrate"`
 	FPS             float64                       `json:"fps"`
+	VMAFTarget      float64                       `json:"vmafTarget"`
+	AV1Preset       int                           `json:"av1Preset"`
 	QP              int                           `json:"qp"`
 	AudioCodec      string                        `json:"audioCodec"`
 	AudioBitrate    int                           `json:"audioBitrate"`
@@ -78,6 +80,7 @@ func defaultAppConfig() AppConfig {
 			Provider: "cuda", GPU: -2,
 			Quality: "High", RateControl: "cq", Bitrate: 20,
 			AudioCodec: "copy", AudioBitrate: 320,
+			VMAFTarget: defaultVMAFTarget, AV1Preset: defaultAV1Preset,
 			SceneThreshold: 6.5, StartFrame: -1, EndFrame: -1,
 			Sensitivity: 10,
 		},

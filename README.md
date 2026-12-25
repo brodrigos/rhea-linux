@@ -20,7 +20,7 @@ Gopaz runs Topaz Video AI models locally on Windows. The core is pure Go: no cgo
 - **Resolution control** — Rhea and Rhea XL run at their native 4x and offer 1x, 2x or 4x output; every enhancement model accepts a custom output resolution (`--width`/`--height` or the Width/Height fields).
 - **Interpolation** — Apollo and Aion, from 2x to 16x slow motion, with scene-aware windowing and duplicate-frame replacement.
 - **Backends** — CUDA, TensorRT and DirectML on GPU, OpenVINO on GPU or NPU, plus CPU fallback. The inference backend is independent of the video encoder.
-- **Encoding** — NVIDIA NVENC and Intel Quick Sync H.264/H.265, plus software H.264, VP9 and FFV1; audio copy, AAC, AC3, PCM or Vorbis. Slow-motion audio is retimed automatically. Output frame rate can be changed during encoding (`--fps`, e.g. 60, 90 or 120 fps) while keeping duration.
+- **Encoding** — NVIDIA NVENC and Intel Quick Sync H.264/H.265, plus software H.264, VP9, FFV1 and AV1 SVT-AV1 10-bit (`av1-svt-10bit`); audio copy, AAC, AC3, PCM or Vorbis. Slow-motion audio is retimed automatically. Output frame rate can be changed during encoding (`--fps`, e.g. 60, 90 or 120 fps) while keeping duration. AV1 SVT-AV1 in CQ mode picks the CRF automatically for a VMAF target (`--vmaf-target`, default 95) with preset 8, 6 or 4 (`--av1-preset`): up to three lossless samples of the processed video are scored with ffmpeg's built-in `libvmaf`, and the final encode uses the highest CRF (smallest file) that meets the target. No external tool is needed.
 - **Portable** — one executable plus optional runtime and model packs. Missing backends and models are simply hidden from the UI; add the folders and refresh.
 - **Persistence** — model, per-model parameters, backend, encoder, output options and the log panel state are restored from `config.json`.
 - **Automatic updates** — the AppImage build checks GitHub Releases at startup, downloads a newer release in the background, verifies its size and SHA-256 digest and atomically replaces the installed AppImage. The top bar shows progress and a **Restart to update** button; click the version label to check manually.
@@ -45,11 +45,11 @@ Gopaz implements these nine models. Other Topaz models such as Iris, Theia and A
 
 ### Linux AppImage (fork)
 
-Download `Gopaz-v0.3.3-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
+Download `Gopaz-v0.3.4-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
 
 ```bash
-chmod +x Gopaz-v0.3.3-x86_64.AppImage
-./Gopaz-v0.3.3-x86_64.AppImage
+chmod +x Gopaz-v0.3.4-x86_64.AppImage
+./Gopaz-v0.3.4-x86_64.AppImage
 ```
 
 It opens a native desktop window (GTK3 + WebKit2GTK), not a browser. The AppImage bundles ffmpeg, GStreamer plugins, WebKitGTK libraries and helper processes (the patched `libwebkit2gtk` loads them from `/tmp/.gopaz-webkit-4.1`, a symlink to the bundled directory), schemas, icons and a CPU ONNX Runtime. It requires an X11/Wayland desktop with the usual base libraries (glibc, libstdc++, X11/Wayland, GL, fontconfig are not bundled) and **glibc 2.44 or newer** (built and tested on Arch Linux). Models are not bundled (Topaz license): place them in `~/.local/share/Gopaz/models`, `~/Applications/Gopaz/models`, `$PWD/models` or set `GOPAZ_MODEL_DIR`. CUDA is optional: an external runtime (`NVIDIA/CUDA`, `NVIDIA/Compute`) in `~/.local/share/Gopaz/runtime`, `~/Applications/Gopaz/runtime`, `$PWD/runtime` or `GOPAZ_RUNTIME_DIR` is detected automatically; without one the bundled CPU runtime is used.
@@ -154,6 +154,7 @@ Examples:
 gopaz upscale -i input.mp4 -o output.mp4 --model proteus --scale 2 --encoder h264-main-sw
 gopaz upscale -i input.mp4 -o output.mp4 --model rhea --scale 1 --width 1280 --provider cuda
 gopaz upscale -i input.mp4 -o output.mp4 --model rhea --scale 2 --fps 60
+gopaz upscale -i input.mp4 -o output.mkv --model rhea --scale 2 --encoder av1-svt-10bit --vmaf-target 95 --av1-preset 8
 gopaz interpolate -i input.mp4 -o output.mp4 --model aion --factor 4 --sensitivity 65
 ```
 
@@ -171,6 +172,8 @@ Common options:
 | `--encoder <id>` | Encoder from `gopaz encoders`; auto by default |
 | `--quality`, `--rate-control`, `--bitrate`, `--qp` | Encoding quality and rate control |
 | `--fps <N>` | Output frame rate, e.g. 60, 90, 120 (1–240); 0 = same as source. Frames are resampled with the ffmpeg fps filter and duration is kept |
+| `--vmaf-target <n>` | AV1 SVT-AV1 CQ target VMAF, 50–100 (default 95); Gopaz searches the CRF with the smallest file that meets it |
+| `--av1-preset <n>` | SVT-AV1 preset 4, 6 or 8 (default 8; lower is slower and smaller) |
 | `--scale 1 / 2 / 4` | Output scale for enhance models (Rhea/Rhea XL: 1x/2x resize the native 4x result) |
 | `--width`, `--height` | Custom output size for `upscale` in pixels; 0 = auto, one side derives the other from the aspect ratio, values must be even |
 | `--start`, `--end` | Process a frame range |

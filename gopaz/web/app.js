@@ -46,6 +46,8 @@ const I18N = {
     "settings.bitrate": "Bitrate Mbps",
     "settings.fps": "Frame rate",
     "settings.fpsSource": "Same as source",
+    "settings.vmafTarget": "VMAF target",
+    "settings.av1Preset": "AV1 preset",
     "settings.audio": "Audio",
     "settings.audioBitrate": "Audio bitrate kbps",
     "settings.gpu": "GPU",
@@ -208,6 +210,8 @@ const I18N = {
     "settings.bitrate": "码率 Mbps",
     "settings.fps": "帧率",
     "settings.fpsSource": "与源相同",
+    "settings.vmafTarget": "VMAF 目标",
+    "settings.av1Preset": "AV1 预设",
     "settings.audio": "音频",
     "settings.audioBitrate": "音频码率 kbps",
     "settings.gpu": "GPU",
@@ -417,6 +421,8 @@ const state = {
   container: "",
   quality: "High",
   rateControl: "cq",
+  vmafTarget: 95,
+  av1Preset: 8,
   audioCodec: "copy",
   outputDir: "",
   outputPath: "",
@@ -459,7 +465,7 @@ function currentModel() {
 }
 
 function encoderById(id) {
-  return state.config.encoders.find((e) => e.id === id);
+  return state.config ? state.config.encoders.find((e) => e.id === id) : undefined;
 }
 
 function setStatusKey(key) {
@@ -1214,6 +1220,14 @@ function updateRateControlState() {
   if (!enc.rateControl) state.rateControl = "cq";
   select.value = state.rateControl;
   $("#bitrateField").hidden = state.rateControl === "cq";
+  updateVMAFState();
+}
+
+function updateVMAFState() {
+  const enc = encoderById(state.encoder);
+  const show = !!(enc && enc.autoVmaf && state.rateControl === "cq");
+  $("#vmafField").hidden = !show;
+  $("#av1PresetField").hidden = !show;
 }
 
 function updateAudioState() {
@@ -1247,6 +1261,10 @@ function renderCliHint() {
     parts.push(`--factor ${state.settings.factor}`, `--sensitivity ${state.settings.sensitivity}`);
   }
   parts.push(`--encoder ${state.encoder}`);
+  const enc = encoderById(state.encoder);
+  if (enc && enc.autoVmaf && state.rateControl === "cq") {
+    parts.push(`--vmaf-target ${numberFrom("#vmafInput", 95)}`, `--av1-preset ${$("#av1PresetSelect").value}`);
+  }
   const outFPS = numberFrom("#fpsInput");
   if (outFPS > 0) parts.push(`--fps ${outFPS}`);
   if (state.provider !== "cuda") parts.push(`--provider ${state.provider}`);
@@ -1332,6 +1350,8 @@ function buildRequest() {
     rateControl: state.rateControl,
     bitrate: numberFrom("#bitrateInput"),
     fps: numberFrom("#fpsInput"),
+    vmafTarget: numberFrom("#vmafInput", 95),
+    av1Preset: Number($("#av1PresetSelect").value) || 8,
     audioCodec: state.audioCodec,
     audioBitrate: numberFrom("#audioBitrateInput"),
     gpu: numberFrom("#gpuSelect", -2),
@@ -1380,6 +1400,8 @@ function buildSettings() {
     rateControl: req.rateControl,
     bitrate: req.bitrate,
     fps: req.fps,
+    vmafTarget: req.vmafTarget,
+    av1Preset: req.av1Preset,
     qp: numberFrom("#qpInput", 0),
     audioCodec: req.audioCodec,
     audioBitrate: req.audioBitrate,
@@ -1436,6 +1458,10 @@ function applySettings(app) {
   if (s.quality) state.quality = s.quality;
   if (s.rateControl) state.rateControl = s.rateControl;
   if (s.audioCodec) state.audioCodec = s.audioCodec;
+  const defaults = (state.config && state.config.defaults) || {};
+  state.vmafTarget = Number(s.vmafTarget) || Number(defaults.vmafTarget) || 95;
+  state.av1Preset = Number(s.av1Preset) || Number(defaults.av1Preset) || 8;
+  if (![4, 6, 8].includes(state.av1Preset)) state.av1Preset = 8;
   if (s.scale) state.settings.scale = s.scale;
   state.settings.width = Number(s.width) || 0;
   state.settings.height = Number(s.height) || 0;
@@ -1458,6 +1484,8 @@ function applySettings(app) {
   $("#logWrap").hidden = !s.logOpen;
   $("#bitrateInput").value = s.bitrate ?? 20;
   $("#fpsInput").value = s.fps || "";
+  $("#vmafInput").value = state.vmafTarget;
+  $("#av1PresetSelect").value = String(state.av1Preset);
   $("#audioBitrateInput").value = s.audioBitrate ?? 320;
   $("#gpuSelect").value = String(s.gpu ?? -2);
   $("#threadsInput").value = s.threads ?? 0;
@@ -2089,6 +2117,9 @@ function bindEvents() {
   $("#kcolorSelect").addEventListener("change", renderCliHint);
   $("#fpsInput").addEventListener("input", renderCliHint);
   $("#fpsInput").addEventListener("change", renderCliHint);
+  $("#vmafInput").addEventListener("input", renderCliHint);
+  $("#vmafInput").addEventListener("change", renderCliHint);
+  $("#av1PresetSelect").addEventListener("change", renderCliHint);
 
   for (const sel of ["#bitrateInput", "#audioBitrateInput"]) {
     $(sel).addEventListener("change", syncOutputSoon);

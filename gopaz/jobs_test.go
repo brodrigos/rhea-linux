@@ -102,6 +102,82 @@ func TestBuildJobArgsFPS(t *testing.T) {
 	}
 }
 
+func TestBuildJobArgsVMAF(t *testing.T) {
+	m := ModelRegistry()["proteus"]
+	e, err := GetEncoder("av1-svt-10bit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := &jobPlan{Mode: "enhance", Model: m, Encoder: e}
+	req := defaultJobRequest()
+	req.Params = map[string]float64{}
+	req.Encoder = e.ID
+	req.VMAFTarget = 96.5
+	req.AV1Preset = 6
+	args := buildJobArgs(&req, plan)
+	i := slices.Index(args, "--vmaf-target")
+	if i < 0 || i+1 >= len(args) || args[i+1] != "96.5" {
+		t.Fatalf("args missing --vmaf-target 96.5: %v", args)
+	}
+	i = slices.Index(args, "--av1-preset")
+	if i < 0 || i+1 >= len(args) || args[i+1] != "6" {
+		t.Fatalf("args missing --av1-preset 6: %v", args)
+	}
+	sw, err := GetEncoder("h264-main-sw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.Encoder = sw
+	args = buildJobArgs(&req, plan)
+	if slices.Contains(args, "--vmaf-target") || slices.Contains(args, "--av1-preset") {
+		t.Fatalf("h264 args unexpectedly contain AV1 flags: %v", args)
+	}
+}
+
+func TestResolveOutputAV1Settings(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "in.mp4")
+	if err := os.WriteFile(input, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := func() jobRequest {
+		req := defaultJobRequest()
+		req.Input = input
+		req.Model = "proteus"
+		req.Encoder = "av1-svt-10bit"
+		req.Container = "mkv"
+		return req
+	}
+	req := base()
+	req.VMAFTarget = 0
+	req.AV1Preset = 0
+	if _, err := resolveOutput(&req); err != nil {
+		t.Fatalf("defaults rejected: %v", err)
+	}
+	if req.VMAFTarget != defaultVMAFTarget || req.AV1Preset != defaultAV1Preset {
+		t.Fatalf("defaults not applied: target=%v preset=%d", req.VMAFTarget, req.AV1Preset)
+	}
+	for name, mutate := range map[string]func(*jobRequest){
+		"target low":  func(r *jobRequest) { r.VMAFTarget = 49 },
+		"target high": func(r *jobRequest) { r.VMAFTarget = 101 },
+		"bad preset":  func(r *jobRequest) { r.AV1Preset = 5 },
+		"av1 cbr":     func(r *jobRequest) { r.RateControl = "cbr"; r.Bitrate = 10 },
+	} {
+		bad := base()
+		mutate(&bad)
+		if _, err := resolveOutput(&bad); err == nil {
+			t.Fatalf("%s: expected error", name)
+		}
+	}
+	ok := base()
+	ok.VMAFTarget = 97
+	ok.AV1Preset = 4
+	plan, err := resolveOutput(&ok)
+	if err != nil || plan.Encoder.ID != "av1-svt-10bit" {
+		t.Fatalf("explicit settings rejected: %v", err)
+	}
+}
+
 func TestResetPreviewCache(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("GOPAZ_CACHE_DIR", root)
