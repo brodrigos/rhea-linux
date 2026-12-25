@@ -62,7 +62,7 @@ func newEnhancePlan(fw, fh, tw, th, scale, overlap int) *enhancePlan {
 				if dx >= p.outW {
 					break
 				}
-				p.inv[dy*p.outW+dx] += p.weight[j*tileW+i] 
+				p.inv[dy*p.outW+dx] += p.weight[j*tileW+i]
 			}
 		}
 	}
