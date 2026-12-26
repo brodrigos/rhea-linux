@@ -36,6 +36,8 @@
 ### Rodada 2026-12-26 (Fila persistida em config.json: sobrevive a recarregar/fechar)
 - **Pedido**: fazer a fila sobreviver a recarregar ou fechar a página: guardar os itens (com o snapshot de cada um) em `config.json` e restaurá-los ao abrir o Gopaz.
 - **Versão v0.3.10**: a versão sobe para `v0.3.10` (`gopaz/main.go`, fallback do `packaging/build-appimage.sh`, README/README_CN com `Gopaz-v0.3.10-x86_64.AppImage`) para o asset publicado incluir a persistência da fila.
+- **Commits**: `163c2f4` `feat(gui): persist processing queue in config.json` (queue.go, queue_test.go, config.go, serve.go, app.js, index.html, docs, STATUS); `ca2e849` `chore(release): bump version to v0.3.10`; `docs(status): record v0.3.10 release` (este registo).
+- **Release v0.3.10**: publicado com `packaging/release.sh --notes-file` (rc=0; `go test ./...` ok; `main` e tag `v0.3.10` em `ca2e849` enviados para `origin`; release criada; `Gopaz-v0.3.10-x86_64.AppImage` 182.073.848 bytes, sha256 `693b9b0db00c92b54ce751c63cd6d457716fcc5605d472ea9ccf74363533aeb1`, verificada `uploaded` com digest igual): https://github.com/brodrigos/rhea-linux/releases/tag/v0.3.10 (release v0.3.9 e asset `63c62e0b…` intactos). Asset conferido localmente: `-v` → `gopaz v0.3.10`; extraído e servido com config novo → `version: v0.3.10`, `app` sem `queue` (fila vazia), `/api/queue` → `{"items":[]}`; `/app.js` com `queueSaveSoon`, `restoreQueue` e `sendBeacon`.
 - **Código** (servidor + frontend):
 
 | Arquivo | Mudança |
