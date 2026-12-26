@@ -226,6 +226,7 @@ func newMux() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/config", handleConfig)
 	mux.HandleFunc("/api/settings", handleSettings)
+	mux.HandleFunc("/api/queue", handleQueue)
 	mux.HandleFunc("/api/presets/save", handlePresetSave)
 	mux.HandleFunc("/api/presets/delete", handlePresetDelete)
 	mux.HandleFunc("/api/presets/export", handlePresetExport)

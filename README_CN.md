@@ -24,7 +24,7 @@ Gopaz 在 Windows 本地运行 Topaz Video AI 模型。核心是纯 Go，无 cgo
 - **便携** — 一个可执行文件加可选的运行时和模型包。缺少的后端和模型不会显示在 UI 中，放好对应文件夹后刷新即可。
 - **状态保存** — 模型、每个模型各自的参数、后端、编码器、输出选项和日志面板状态都会从 `config.json` 恢复。
 - **预设** — 侧栏可把当前模型、参数和输出设置保存为命名预设（不包含输入视频、输出目录、文件名和计算设备）。选择预设即可应用，修改设置后自动回到自定义设置。预设保存在 `config.json` 中，可删除，也可导出为 JSON 文件共享：**导出**生成 `{"format":"gopaz-preset","version":1,"presets":[...]}`（桌面窗口用系统保存对话框，其他情况由浏览器下载）；**导入**支持该格式、单个预设或预设数组（桌面窗口用系统打开对话框，其他情况用文件选择器）。导入同名预设时保留两者，新预设自动改名为 `名称 (2)`。导入文件中未知的模型或非法值会被拒绝并提示，或修正到有效范围。
-- **队列** — **开始** 按钮旁的 **加入队列** 会把当前视频和全部当前设置（模型、参数、编码器、输出目录和文件名、计算设备）保存为一个队列条目。右侧面板的 **队列** 标签页（与 **设置** 并列）列出每个条目的文件、设置摘要、输出文件名、状态和进度。**开始队列** 按顺序逐个处理，主进度条和日志面板显示当前文件；某个条目失败会被标记，其余条目继续。**取消** / **停止队列** 会停止当前文件并保留剩余条目，再次点击 **开始队列** 即可继续；已完成条目可单独移除或清除；失败或已取消的条目有 **重试** 按钮，复用已保存的快照，重新校验输入和输出，把条目放回队列并启动队列，该条目和其他等待中的条目按列表顺序运行。队列只保存在当前页面会话中，不会写入 `config.json`。
+- **队列** — **开始** 按钮旁的 **加入队列** 会把当前视频和全部当前设置（模型、参数、编码器、输出目录和文件名、计算设备）保存为一个队列条目。右侧面板的 **队列** 标签页（与 **设置** 并列）列出每个条目的文件、设置摘要、输出文件名、状态和进度。**开始队列** 按顺序逐个处理，主进度条和日志面板显示当前文件；某个条目失败会被标记，其余条目继续。**取消** / **停止队列** 会停止当前文件并保留剩余条目，再次点击 **开始队列** 即可继续；已完成条目可单独移除或清除；失败或已取消的条目有 **重试** 按钮，复用已保存的快照，重新校验输入和输出，把条目放回队列并启动队列，该条目和其他等待中的条目按列表顺序运行。队列保存在 `config.json` 中（每个条目带有请求快照），打开应用时恢复；刷新或关闭页面不会丢失列表，关闭时正在运行的条目会回到等待状态，可用 **开始队列** 再次运行。
 - **自动更新** — AppImage 版本启动时会检查 GitHub Releases，在后台下载新版本，校验大小和 SHA-256，然后原子替换当前 AppImage。顶栏显示进度和 **重启以更新** 按钮；点击版本号可手动检查。
 
 ## 模型
@@ -48,11 +48,11 @@ Gopaz 共实现这 10 个模型，暂不支持 Iris、Theia、Artemis。推理�
 
 ### Linux AppImage（fork）
 
-到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.9-x86_64.AppImage`：
+到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.10-x86_64.AppImage`：
 
 ```bash
-chmod +x Gopaz-v0.3.9-x86_64.AppImage
-./Gopaz-v0.3.9-x86_64.AppImage
+chmod +x Gopaz-v0.3.10-x86_64.AppImage
+./Gopaz-v0.3.10-x86_64.AppImage
 ```
 
 它打开原生桌面窗口（GTK3 + WebKit2GTK），不启动浏览器。AppImage 内置 ffmpeg、GStreamer 插件、WebKitGTK 库及辅助进程（打过补丁的 `libwebkit2gtk` 从 `/tmp/.gopaz-webkit-4.1` 加载，该链接指向包内目录）、schema、图标和 CPU 版 ONNX Runtime。需要带有常见基础库的 X11/Wayland 桌面（glibc、libstdc++、X11/Wayland、GL、fontconfig 不打包），并且 **glibc ≥ 2.44**（在 Arch Linux 上构建并测试）。模型不随包分发（Topaz 许可）：放到 `~/.local/share/Gopaz/models`、`~/Applications/Gopaz/models`、`$PWD/models` 或设置 `GOPAZ_MODEL_DIR`。CUDA 可选：位于 `~/.local/share/Gopaz/runtime`、`~/Applications/Gopaz/runtime`、`$PWD/runtime` 或 `GOPAZ_RUNTIME_DIR` 的外部运行时（`NVIDIA/CUDA`、`NVIDIA/Compute`）会被自动检测；否则使用内置 CPU 运行时。

@@ -196,7 +196,7 @@ const I18N = {
     "queue.stop": "Stop queue",
     "queue.clear": "Clear finished",
     "queue.empty": "The queue is empty. Load a video and click Add queue.",
-    "queue.note": "Each item keeps the file and the settings at the time you added it. Files run one after another.",
+    "queue.note": "Each item keeps the file and the settings at the time you added it. Files run one after another; the queue is saved and restored when the app opens.",
     "queue.added": "Added to queue: {name}",
     "queue.count": "{n} in queue",
     "queue.allFinished": "All items finished",
@@ -406,7 +406,7 @@ const I18N = {
     "queue.stop": "停止队列",
     "queue.clear": "清除已完成",
     "queue.empty": "队列为空。载入视频后点击「加入队列」。",
-    "queue.note": "每个条目保存添加时的文件和设置，按顺序逐个处理。",
+    "queue.note": "每个条目保存添加时的文件和设置，按顺序逐个处理；队列会保存，并在打开应用时恢复。",
     "queue.added": "已加入队列：{name}",
     "queue.count": "队列中 {n} 个",
     "queue.allFinished": "全部完成",
@@ -895,6 +895,7 @@ async function loadConfig() {
     ? cfg.app.presets.filter((p) => p && p.name && p.settings).map((p) => ({ name: p.name, settings: p.settings }))
     : [];
   state.preset = "";
+  state.queue = restoreQueue(cfg.app && cfg.app.queue);
   applySettings(cfg.app);
 
   renderFilters();
@@ -2530,6 +2531,88 @@ function isRetryable(item) {
   return item.status === "error" || item.status === "cancelled";
 }
 
+// restoreQueue rebuilds the queue saved in config.json. Items that were
+// running when the page closed go back to queued so they can run again.
+function restoreQueue(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const ids = new Set();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object" || !entry.request || typeof entry.request !== "object") continue;
+    const req = entry.request;
+    if (typeof req.input !== "string" || !req.input.trim()) continue;
+    let status = ["queued", "running", "done", "error", "cancelled"].includes(entry.status) ? entry.status : "queued";
+    if (status === "running") status = "queued";
+    let id = typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : "";
+    if (!id || ids.has(id)) {
+      do {
+        id = `q${Date.now().toString(36)}-${++queueSeq}`;
+      } while (ids.has(id));
+    }
+    ids.add(id);
+    out.push({
+      id,
+      input: req.input,
+      name: typeof entry.name === "string" && entry.name.trim() ? entry.name : basename(req.input),
+      request: req,
+      outputName: typeof entry.outputName === "string" ? entry.outputName : "",
+      status,
+      pct: status === "done" ? 100 : 0,
+      output: typeof entry.output === "string" ? entry.output : "",
+      error: status === "error" && typeof entry.error === "string" ? entry.error : "",
+    });
+  }
+  return out;
+}
+
+// queueForStorage returns the queue shape saved to config.json; a running item
+// is stored as queued because it is not running after a reload.
+function queueForStorage() {
+  return state.queue.map((it) => ({
+    id: it.id,
+    input: it.input,
+    name: it.name,
+    request: it.request,
+    outputName: it.outputName,
+    status: it.status === "running" ? "queued" : it.status,
+    pct: it.status === "done" ? 100 : 0,
+    output: it.output,
+    error: it.status === "error" ? it.error : "",
+  }));
+}
+
+let queueSaveTimer = 0;
+let queueSaving = false;
+let queueDirty = false;
+
+// saveQueueSoon schedules a debounced save of the queue to config.json.
+function saveQueueSoon() {
+  if (!state.config) return;
+  queueDirty = true;
+  clearTimeout(queueSaveTimer);
+  queueSaveTimer = setTimeout(flushQueueSave, 120);
+}
+
+async function flushQueueSave() {
+  if (queueSaving || !queueDirty || !state.config) return;
+  queueDirty = false;
+  queueSaving = true;
+  let ok = false;
+  try {
+    await postJSON("/api/queue", { items: queueForStorage() });
+    ok = true;
+  } catch {
+    queueDirty = true;
+  } finally {
+    queueSaving = false;
+  }
+  // A change made while the request was in flight is saved on the next pass.
+  if (ok && queueDirty) {
+    clearTimeout(queueSaveTimer);
+    queueSaveTimer = setTimeout(flushQueueSave, 150);
+  }
+}
+
 // queueItemSummary describes the settings snapshot of one queue item.
 function queueItemSummary(req) {
   const model = state.config && state.config.models.find((m) => m.key === req.model);
@@ -2714,6 +2797,7 @@ async function addQueueItem() {
     };
     state.queue.push(item);
     renderQueue();
+    saveQueueSoon();
     toast(updateText("queue.added", { name: item.name }));
   } catch (err) {
     toast(err.message, true);
@@ -2727,11 +2811,13 @@ function removeQueueItem(id) {
   if (!item || item.status === "running") return;
   state.queue = state.queue.filter((it) => it.id !== id);
   renderQueue();
+  saveQueueSoon();
 }
 
 function clearFinishedQueue() {
   state.queue = state.queue.filter((it) => it.status === "queued" || it.status === "running");
   renderQueue();
+  saveQueueSoon();
 }
 
 // retryQueueItem validates a failed or cancelled item snapshot again and puts
@@ -2755,6 +2841,7 @@ async function retryQueueItem(id) {
     item.output = "";
     item.retrying = false;
     renderQueue();
+    saveQueueSoon();
     toast(updateText("queue.queued", { name: item.name }));
   } catch (err) {
     if (!state.queue.includes(item)) return;
@@ -2763,6 +2850,7 @@ async function retryQueueItem(id) {
     item.error = err.message || t("task.failed");
     item.pct = 0;
     renderQueue();
+    saveQueueSoon();
     toast(item.error, true);
     return;
   }
@@ -2845,6 +2933,7 @@ async function startQueue() {
         item.error = err.message || t("task.failed");
         errorCount += 1;
         renderQueue();
+        saveQueueSoon();
         continue;
       }
       if (state.queueStopRequested) {
@@ -2855,6 +2944,7 @@ async function startQueue() {
         item.pct = 0;
         stopped = true;
         renderQueue();
+        saveQueueSoon();
         break;
       }
       state.job = job;
@@ -2906,17 +2996,20 @@ async function startQueue() {
         if (item.output) item.outputName = basename(item.output);
         doneCount += 1;
         renderQueue();
+        saveQueueSoon();
       } else if (final.state === "cancelled") {
         item.status = "cancelled";
         item.pct = 0;
         stopped = true;
         renderQueue();
+        saveQueueSoon();
         break;
       } else {
         item.status = "error";
         item.error = final.error || t("task.failed");
         errorCount += 1;
         renderQueue();
+        saveQueueSoon();
       }
     }
   } finally {
@@ -2944,6 +3037,7 @@ async function startQueue() {
     toast(label, !stopped && errorCount > 0);
     updateStartState();
     renderQueue();
+    saveQueueSoon();
   }
 }
 
@@ -3025,6 +3119,7 @@ function bindEvents() {
   window.addEventListener("beforeunload", () => {
     if (!state.config || !navigator.sendBeacon) return;
     navigator.sendBeacon("/api/settings", new Blob([JSON.stringify(buildSettings())], { type: "application/json" }));
+    navigator.sendBeacon("/api/queue", new Blob([JSON.stringify({ items: queueForStorage() })], { type: "application/json" }));
   });
 
   const nameInput = $("#outputNameInput");

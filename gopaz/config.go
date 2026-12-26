@@ -58,13 +58,14 @@ type AppState struct {
 // AppConfig is the persistent application configuration stored in config.json
 // next to the executable.
 type AppConfig struct {
-	Schema          int      `json:"schema,omitempty"`
-	SaveState       bool     `json:"saveState"`
-	RestoreVideo    bool     `json:"restoreVideo"`
-	PreviewDuration float64  `json:"previewDuration"`
-	Port            int      `json:"port"`
-	State           AppState `json:"state"`
-	Presets         []Preset `json:"presets,omitempty"`
+	Schema          int         `json:"schema,omitempty"`
+	SaveState       bool        `json:"saveState"`
+	RestoreVideo    bool        `json:"restoreVideo"`
+	PreviewDuration float64     `json:"previewDuration"`
+	Port            int         `json:"port"`
+	State           AppState    `json:"state"`
+	Presets         []Preset    `json:"presets,omitempty"`
+	Queue           []QueueItem `json:"queue,omitempty"`
 }
 
 var appCfgMu sync.Mutex
@@ -117,6 +118,7 @@ func loadAppConfig() AppConfig {
 		var disk AppConfig
 		_ = json.Unmarshal(b, &disk)
 		_ = json.Unmarshal(b, &cfg) // keep defaults for fields missing on disk
+		cfg.Queue = sanitizeStoredQueue(cfg.Queue)
 		if disk.Schema < appConfigSchema {
 			// Configs saved before the auto default stored cuda as the
 			// implicit choice; move them to auto so TensorRT is used once
