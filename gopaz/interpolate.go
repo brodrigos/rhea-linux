@@ -38,6 +38,11 @@ type InterpJob struct {
 	Encode               EncodeOptions
 	AudioMode            string
 	AudioBitrate         int
+	// Enhance, when set, runs an enhancement model (for example Rhea) on
+	// every output frame in the same pass, before encoding. Width and Height
+	// of that job define the final canvas; the frame keeps the input aspect
+	// ratio and is centered in a black canvas when both are set.
+	Enhance *UpscaleJob
 }
 
 const duplicateSensitivityScale = 500000
@@ -137,8 +142,7 @@ func RunInterpolate(job InterpJob) error {
 		return fmt.Errorf("failed to create interpolation plan")
 	}
 	subdiv := r.cfg.Model.OutFrames
-	Infof("Using tile %dx%d, %d tiles/batch %d, model %s, %d subframes per inference, sessions %d, workers %d",
-		plan.tw, plan.th, len(plan.pos), plan.batch, job.Model.Display, subdiv, len(r.pool), r.workers)
+	Infof("%s", interpBanner(plan, job.Model, len(r.pool), r.workers))
 
 	if job.GPU != -1 {
 		switch r.cfg.Provider {
@@ -168,6 +172,50 @@ func RunInterpolate(job InterpJob) error {
 		}
 	}
 
+	var enh *Runner
+	outW, outH, padW, padH := fw, fh, 0, 0
+	if job.Enhance != nil {
+		if job.Enhance.Model == nil || job.Enhance.Model.Kind != KindEnhance {
+			return fmt.Errorf("the one-pass pipeline needs an enhancement model")
+		}
+		if outW, outH, padW, padH, err = combinedOutputSize(fw, fh, job.Enhance.Width, job.Enhance.Height); err != nil {
+			return err
+		}
+		ecfg := job.Enhance.runnerConfig(fw, fh)
+		ecfg.Provider = r.cfg.Provider
+		ecfg.Device = r.cfg.Device
+		ecfg.GPU = job.GPU
+		ecfg.Threads = job.Threads
+		ecfg.Workers = job.Workers
+		enh, err = LoadRunner(ecfg)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if enh != nil {
+				enh.Close()
+			}
+		}()
+		eth, etw := enh.TileSize()
+		if padW > 0 && padH > 0 && (padW != outW || padH != outH) {
+			Infof("Enhance model %s, tile %dx%d, frame %dx%d padded to %dx%d, workers %d", job.Enhance.Model.Display, etw, eth, outW, outH, padW, padH, enh.workers)
+		} else {
+			Infof("Enhance model %s, tile %dx%d, output %dx%d, workers %d", job.Enhance.Model.Display, etw, eth, outW, outH, enh.workers)
+		}
+		if job.GPU != -1 {
+			switch enh.cfg.Provider {
+			case ProviderCUDA:
+				if err := probeEnhance(enh); err != nil {
+					return fmt.Errorf("CUDA probe failed (%v)", err)
+				}
+			case ProviderTensorRT:
+				if err := warmupEnhance(enh); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
 	dec, err := NewVideoDecoder(job.Ffmpeg, DecoderOptions{
 		Path: job.Input, Width: fw, Height: fh, FPS: info.FPS, StartTime: info.StartTime,
 		StartFrame: fr.Start, EndFrame: fr.End, HWAccel: job.VideoDevice, VFR: info.VFR,
@@ -180,16 +228,34 @@ func RunInterpolate(job InterpJob) error {
 	defer reader.Stop()
 
 	outFPS := info.FPS
-	if err := ValidateEncoderSize(job.Encode.EncoderID, fw, fh); err != nil {
+	if enh != nil {
+		// The combined pipeline raises the output frame rate instead of
+		// slowing the video down.
+		outFPS = info.FPS * float64(n)
+		if job.Encode.FPS > 0 {
+			outFPS = job.Encode.FPS
+		}
+	}
+	// The encoder writes the padded canvas when one is set.
+	encW, encH := outW, outH
+	if padW > 0 && padH > 0 {
+		encW, encH = padW, padH
+	}
+	if err := ValidateEncoderSize(job.Encode.EncoderID, encW, encH); err != nil {
 		return err
 	}
-	job.Encode.Ffmpeg = job.Ffmpeg
-	encArgs, err := BuildArgs(job.Encode)
+	encOpt := job.Encode
+	encOpt.Ffmpeg = job.Ffmpeg
+	if enh != nil {
+		// The output frames already carry the target frame rate.
+		encOpt.FPS = 0
+	}
+	encArgs, err := BuildArgs(encOpt)
 	if err != nil {
 		return err
 	}
 	tmpVideo := TempVideoPath(job.Output)
-	enc, err := NewVideoEncoder(job.Ffmpeg, tmpVideo, fw, fh, outFPS, encArgs)
+	enc, err := NewVideoEncoder(job.Ffmpeg, tmpVideo, encW, encH, outFPS, encArgs)
 	if err != nil {
 		return err
 	}
@@ -255,12 +321,40 @@ func RunInterpolate(job InterpJob) error {
 	outCount := (total-1)*n + 1
 	frameIdx := 0
 	writer := startFrameWriter(enc)
-	writeOrig := func(f *Frame) {
-		writer.Write(f)
+	var sink *enhanceSink
+	if enh != nil {
+		sink, err = newEnhanceSink(enh, outW, outH, writer, job.Enhance.KColor && job.Enhance.Model.KeepColor, padW, padH)
+		if err != nil {
+			writer.Close()
+			enc.Close()
+			os.Remove(tmpVideo)
+			return err
+		}
+	}
+	fail := func(err error) error {
+		if sink != nil {
+			sink.stop()
+		}
+		writer.Close()
+		enc.Close()
+		os.Remove(tmpVideo)
+		return err
+	}
+	writeOrig := func(f *Frame) error {
+		if sink != nil {
+			if err := sink.push(f); err != nil {
+				return err
+			}
+		} else {
+			writer.Write(f)
+		}
 		frameIdx++
+		return nil
 	}
 	dupFrames := 0
-	writeOrig(frameAt(0))
+	if err := writeOrig(frameAt(0)); err != nil {
+		return fail(err)
+	}
 	for u0 := 0; u0 < total-1; {
 		u1 := u0 + 1
 		if rdt > 0 {
@@ -277,19 +371,25 @@ func RunInterpolate(job InterpJob) error {
 		unique, order := plan.subFrames(span, subdiv)
 		canvases, err := processInterpInterval(r, workers, window, unique, plan)
 		if err != nil {
-			writer.Close()
-			enc.Close()
-			os.Remove(tmpVideo)
-			return err
+			return fail(err)
 		}
 		for _, oi := range order {
-			writer.WriteNorm(canvases[oi], plan.inv)
+			if sink != nil {
+				normalizeCanvasInv(canvases[oi], plan.inv)
+				if err := sink.push(canvases[oi]); err != nil {
+					return fail(err)
+				}
+			} else {
+				writer.WriteNorm(canvases[oi], plan.inv)
+			}
 			frameIdx++
 			if frameIdx%20 == 0 {
 				Progress("Interpolating", frameIdx, outCount)
 			}
 		}
-		writeOrig(frameAt(u1))
+		if err := writeOrig(frameAt(u1)); err != nil {
+			return fail(err)
+		}
 		for idx := range cache {
 			if idx < u0 {
 				delete(cache, idx)
@@ -300,8 +400,16 @@ func RunInterpolate(job InterpJob) error {
 		}
 		u0 = u1
 	}
+	if sink != nil {
+		if err := sink.flush(); err != nil {
+			return fail(err)
+		}
+	}
 	ProgressDone()
 	if dec.Frames() == 0 {
+		if sink != nil {
+			sink.stop()
+		}
 		writer.Close()
 		enc.Close()
 		os.Remove(tmpVideo)
@@ -335,7 +443,11 @@ func RunInterpolate(job InterpJob) error {
 		os.Remove(tmpVideo)
 		return fmt.Errorf("encoder finalization failed: %w", err)
 	}
-	if err := MuxAudio(job.Ffmpeg, tmpVideo, job.Input, job.Output, job.AudioMode, job.AudioBitrate, 1.0/float64(n), audioStart, audioDuration); err != nil {
+	audioSpeed := 1.0 / float64(n)
+	if enh != nil {
+		audioSpeed = 1
+	}
+	if err := MuxAudio(job.Ffmpeg, tmpVideo, job.Input, job.Output, job.AudioMode, job.AudioBitrate, audioSpeed, audioStart, audioDuration); err != nil {
 		os.Remove(tmpVideo)
 		return err
 	}
@@ -348,6 +460,34 @@ func RunInterpolate(job InterpJob) error {
 	}
 	Successf("Done: %s (%d frames, %.3f fps)", job.Output, reportFrames, reportFPS)
 	return nil
+}
+
+// interpBanner formats the tile and subframe summary of an interpolation run.
+func interpBanner(plan *interpPlan, m *Model, sessions, workers int) string {
+	step := "subframes per inference"
+	if m.Timestep {
+		step = "timestep steps"
+	}
+	return fmt.Sprintf("Using tile %dx%d, %d tiles/batch %d, model %s, %d %s, sessions %d, workers %d",
+		plan.tw, plan.th, len(plan.pos), plan.batch, m.Display, m.OutFrames, step, sessions, workers)
+}
+
+// interpOutputElems returns the number of float elements in one inference
+// output for the given tile count.
+func interpOutputElems(m *Model, tiles, th, tw int) int {
+	n := tiles * th * tw * 3
+	if !m.Timestep {
+		n *= m.OutFrames
+	}
+	return n
+}
+
+// hasNaNView reports whether an interpolation output view has a NaN value.
+func hasNaNView(v rawView) bool {
+	if v.f32 != nil {
+		return hasNaN(v.f32)
+	}
+	return hasNaNF16(v.f16)
 }
 
 // probeInterp checks CUDA inference on a small input and rejects NaN output.
@@ -369,23 +509,17 @@ func probeInterp(r *Runner) error {
 		bot = r.bottomPool[0]
 	}
 	w := newInterpWorker(r, r.pool[0], bot, plan)
-	out, err := w.run(win, tiles)
+	out, err := w.exec(win, tiles, 0.5)
 	if err != nil {
 		return err
 	}
 	defer out.Destroy()
-	n := len(tiles) * plan.th * plan.tw * r.cfg.Model.OutFrames * 3
+	n := interpOutputElems(r.cfg.Model, len(tiles), plan.th, plan.tw)
 	view, err := r.outputView(out, n)
 	if err != nil {
 		return err
 	}
-	if view.f32 != nil {
-		if hasNaN(view.f32) {
-			return fmt.Errorf("inference output contains NaN")
-		}
-		return nil
-	}
-	if hasNaNF16(view.f16) {
+	if hasNaNView(view) {
 		return fmt.Errorf("inference output contains NaN")
 	}
 	return nil
@@ -416,37 +550,30 @@ func warmupInterp(r *Runner) error {
 		defer Phase("")
 	}
 	start := time.Now()
-	out, err := w.run(win, tiles)
+	out, err := w.exec(win, tiles, 0.5)
 	if err != nil {
 		return fmt.Errorf("TensorRT warmup failed: %w", err)
 	}
 	defer out.Destroy()
-	n := len(tiles) * plan.th * plan.tw * r.cfg.Model.OutFrames * 3
+	n := interpOutputElems(r.cfg.Model, len(tiles), plan.th, plan.tw)
 	view, err := r.outputView(out, n)
 	if err != nil {
 		return err
 	}
-	if view.f32 != nil {
-		if hasNaN(view.f32) {
-			return fmt.Errorf("TensorRT warmup output contains NaN")
-		}
-	} else if hasNaNF16(view.f16) {
+	if hasNaNView(view) {
 		return fmt.Errorf("TensorRT warmup output contains NaN")
 	}
 	Infof("TensorRT engine ready in %.1fs", time.Since(start).Seconds())
 	return nil
 }
 
-// interpMergeJob carries one batch output to the merge stage.
-type interpMergeJob struct {
-	out   *Tensor
-	view  rawView
-	tiles []tilePos
-}
-
-// processInterpInterval runs inference once per slowdown interval and blends
-// every needed subframe from that single result.
+// processInterpInterval runs the interpolation of one slowdown interval and
+// returns the canvas of every needed subframe. A subframe model returns every
+// subframe of the interval from one inference. A timestep model runs one
+// inference per needed subframe k, with t=(k+1)/OutFrames, and returns that
+// one frame.
 func processInterpInterval(r *Runner, workers []*interpWorker, window []*Frame, unique []int, plan *interpPlan) ([]*Frame, error) {
+	m := r.cfg.Model
 	canvases := make([]*Frame, len(unique))
 	for i := range canvases {
 		canvases[i] = NewFrame(plan.fw, plan.fh)
@@ -456,12 +583,33 @@ func processInterpInterval(r *Runner, workers []*interpWorker, window []*Frame, 
 	}
 	batches := make([][]tilePos, 0, (len(plan.pos)+plan.batch-1)/plan.batch)
 	for s := 0; s < len(plan.pos); s += plan.batch {
-		e := min(s+plan.batch, len(plan.pos))
-		batches = append(batches, plan.pos[s:e])
+		batches = append(batches, plan.pos[s:min(s+plan.batch, len(plan.pos))])
 	}
-	nw := min(len(workers), len(batches))
-	batchCh := make(chan []tilePos)
-	mergeCh := make(chan interpMergeJob, 1)
+	type stepJob struct {
+		ui    int // -1 for a subframe model: one inference covers every canvas
+		tiles []tilePos
+	}
+	type mergeJob struct {
+		out   *Tensor
+		view  rawView
+		tiles []tilePos
+		ui    int
+	}
+	var jobs []stepJob
+	if m.Timestep {
+		for ui := range unique {
+			for _, b := range batches {
+				jobs = append(jobs, stepJob{ui: ui, tiles: b})
+			}
+		}
+	} else {
+		for _, b := range batches {
+			jobs = append(jobs, stepJob{ui: -1, tiles: b})
+		}
+	}
+	nw := min(len(workers), len(jobs))
+	stepCh := make(chan stepJob)
+	mergeCh := make(chan mergeJob, 1)
 	var wg sync.WaitGroup
 	var mergeWg sync.WaitGroup
 	var errMu sync.Mutex
@@ -473,17 +621,24 @@ func processInterpInterval(r *Runner, workers []*interpWorker, window []*Frame, 
 		}
 		errMu.Unlock()
 	}
-	stride := r.cfg.Model.OutFrames * 3
+	stride := m.OutFrames * 3
+	if m.Timestep {
+		stride = 3
+	}
 	mergeWg.Go(func() {
 		for job := range mergeCh {
 			start := time.Now()
-			var mg sync.WaitGroup
-			for ui := range canvases {
-				mg.Go(func() {
-					mergeSubframe(canvases[ui], job.view, job.tiles, unique[ui], stride, plan)
-				})
+			if job.ui < 0 {
+				var mg sync.WaitGroup
+				for ui := range canvases {
+					mg.Go(func() {
+						mergeSubframe(canvases[ui], job.view, job.tiles, unique[ui], stride, plan)
+					})
+				}
+				mg.Wait()
+			} else {
+				mergeSubframe(canvases[job.ui], job.view, job.tiles, 0, stride, plan)
 			}
-			mg.Wait()
 			r.addMerge(time.Since(start).Nanoseconds())
 			job.out.Destroy()
 		}
@@ -491,26 +646,32 @@ func processInterpInterval(r *Runner, workers []*interpWorker, window []*Frame, 
 	for i := range nw {
 		w := workers[i]
 		wg.Go(func() {
-			for b := range batchCh {
-				out, err := w.run(window, b)
+			for job := range stepCh {
+				var out *Tensor
+				var err error
+				if m.Timestep {
+					out, err = w.runTimestep(window, job.tiles, float32(unique[job.ui]+1)/float32(m.OutFrames))
+				} else {
+					out, err = w.run(window, job.tiles)
+				}
 				if err != nil {
 					setErr(err)
 					continue
 				}
-				view, err := r.outputView(out, len(b)*plan.th*plan.tw*stride)
+				view, err := r.outputView(out, interpOutputElems(m, len(job.tiles), plan.th, plan.tw))
 				if err != nil {
 					out.Destroy()
 					setErr(err)
 					continue
 				}
-				mergeCh <- interpMergeJob{out: out, view: view, tiles: b}
+				mergeCh <- mergeJob{out: out, view: view, tiles: job.tiles, ui: job.ui}
 			}
 		})
 	}
-	for _, b := range batches {
-		batchCh <- b
+	for _, j := range jobs {
+		stepCh <- j
 	}
-	close(batchCh)
+	close(stepCh)
 	wg.Wait()
 	close(mergeCh)
 	mergeWg.Wait()

@@ -14,6 +14,7 @@ type interpWorker struct {
 	buf32 [4][]float32
 	buf16 [4][]uint16
 	in8   []float32
+	ts    []float32
 }
 
 // newInterpWorker creates an interpolation worker.
@@ -91,6 +92,11 @@ func (w *interpWorker) run(window []*Frame, tiles []tilePos) (*Tensor, error) {
 		names = append(names, "in8x")
 		tensors = append(tensors, zt)
 	}
+	return w.runMain(names, tensors)
+}
+
+// runMain runs the main model session and returns its first output.
+func (w *interpWorker) runMain(names []string, tensors []*Tensor) (*Tensor, error) {
 	t0 := time.Now()
 	outs, err := w.main.Run(names, tensors, []string{w.r.outputName()})
 	w.r.addMainInfer(time.Since(t0).Nanoseconds())
@@ -98,6 +104,66 @@ func (w *interpWorker) run(window []*Frame, tiles []tilePos) (*Tensor, error) {
 		return nil, err
 	}
 	return outs[0], nil
+}
+
+// exec runs one inference. For a timestep model it uses t=(k+1)/OutFrames to
+// produce one frame; otherwise it ignores t and returns every subframe.
+func (w *interpWorker) exec(window []*Frame, tiles []tilePos, t float32) (*Tensor, error) {
+	if w.r.cfg.Model.Timestep {
+		return w.runTimestep(window, tiles, t)
+	}
+	return w.run(window, tiles)
+}
+
+// runTimestep runs one two-frame timestep model inference: the input is
+// [b, th, tw, 7] holding frame A, frame B and the time t in [0,1], and the
+// output is one frame [b, th, tw, 3].
+func (w *interpWorker) runTimestep(window []*Frame, tiles []tilePos, t float32) (*Tensor, error) {
+	p := w.plan
+	b := len(tiles)
+	tw, th := p.tw, p.th
+	if len(w.r.inputs) == 0 {
+		return nil, fmt.Errorf("timestep model has no input")
+	}
+	name := w.r.inputs[0].Name
+	if w.r.inputType(name) != Float {
+		return nil, fmt.Errorf("timestep model input %s must be float32", name)
+	}
+	n := b * tw * th * 7
+	if cap(w.ts) < n {
+		w.ts = make([]float32, n)
+	}
+	buf := w.ts[:n]
+	fillTileRowsTimestep(buf, window[1], window[2], tiles, tw, th, t)
+	ti, err := NewTensorRef([]int64{int64(b), int64(th), int64(tw), 7}, Float, ptrOf(buf), n, buf)
+	if err != nil {
+		return nil, err
+	}
+	defer ti.Destroy()
+	return w.runMain([]string{name}, []*Tensor{ti})
+}
+
+// fillTileRowsTimestep copies frame A, frame B and the constant time t into
+// the [b, th, tw, 7] timestep input buffer.
+func fillTileRowsTimestep(buf []float32, fA, fB *Frame, tiles []tilePos, tw, th int, t float32) {
+	parallelRows(len(tiles)*th, func(s, e int) {
+		for row := s; row < e; row++ {
+			ti := row / th
+			j := row - ti*th
+			tp := tiles[ti]
+			sy := clampInt(tp.y+j, 0, fA.H-1)
+			dst := buf[row*tw*7 : (row+1)*tw*7]
+			srcRow := sy * fA.W
+			for i := range tw {
+				sx := clampInt(tp.x+i, 0, fA.W-1)
+				si := (srcRow + sx) * 3
+				di := i * 7
+				dst[di], dst[di+1], dst[di+2] = fA.Data[si], fA.Data[si+1], fA.Data[si+2]
+				dst[di+3], dst[di+4], dst[di+5] = fB.Data[si], fB.Data[si+1], fB.Data[si+2]
+				dst[di+6] = t
+			}
+		}
+	})
 }
 
 // fillTileRows32 copies source frame tiles directly into the batch buffer.

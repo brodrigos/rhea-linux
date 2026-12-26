@@ -6,7 +6,7 @@ Implementation is based on the `.tz` container, ONNX graph structure, Topaz runt
 
 ## 1 Purpose and constraints
 
-Seven user-facing models are implemented. Aion also uses the aiob bottom model. Enhancement produces one output frame per input frame; interpolation produces subframes between source frames.
+Ten user-facing models are implemented. Aion also uses the aiob bottom model. Enhancement produces one output frame per input frame; interpolation produces subframes between source frames.
 
 | Category | Models |
 |---|---|
@@ -65,7 +65,7 @@ Concurrency rules:
 | Temporal state | `prevHR` is owned by `Runner`; frames update it serially, while tiles may run in parallel |
 | Interpolation blend | Serial merge stage; inference workers continue with the next batch |
 | Output frame | Owned by the writer goroutine; not modified after writing |
-| ORT sessions | CUDA and OpenVINO share sessions across workers; TensorRT and DirectML use one session and one worker |
+| ORT sessions | CUDA and OpenVINO share sessions across workers; TensorRT enhancement uses one session per worker (interpolation: one session, one worker); DirectML uses one session and one worker |
 | Errors | Close the writer, destroy sessions and remove temporary output |
 
 Startup:
@@ -87,6 +87,7 @@ A `.tz` file is a single-entry ZIP using deflate and traditional ZipCrypto. It d
 | Nyx Fast | nxf-v1 | Enhancement | 2 | 3 | 1 | fp16 | No |
 | Apollo | apo-v8 | Interpolation | 4 | 24 | 8 | fp16 | No |
 | Aion | aion-v1 | Interpolation | 4 + in8x | 48 | 16 | fp32 | No |
+| Chronos Fast | chf-v3 | Interpolation (timestep) | 2 + t | 3 | 1 | fp32 | No |
 | aiob | aiob-v1 | Interpolation bottom | 4 | 24 | 8 | fp32 | No |
 
 ONNX inputs:
@@ -98,6 +99,7 @@ ONNX inputs:
 | Gaia / Gaia-CG | `VideoSR_Unet/inputFrame0..4:0[1,H,W,3]` |
 | Apollo | `in0..in3[1,H,W,3]` |
 | Aion | `in0..in3[1,H,W,3]`, `in8x[1,H/4,W/4,24]` |
+| Chronos Fast | `tfinetr2_input:0[1,H,W,7]` = frame A RGB, frame B RGB, t; output `tfinetr2/m_train[1,H,W,3]` |
 | aiob | `in0..in3[1,H,W,3]` |
 
 Aion and aiob require width and height divisible by 32.
@@ -193,7 +195,7 @@ VRAM limits:
 | Provider | Runtime directories | API | Concurrency | Startup and cache |
 |---|---|---|---|---|
 | CUDA | `runtime/NVIDIA/CUDA`, `runtime/NVIDIA/Compute` | 31 | Shared session, two workers by default | None |
-| TensorRT | `runtime/NVIDIA/CUDA`, `runtime/NVIDIA/TensorRT`, `runtime/NVIDIA/Compute` | 31 | One session, one worker | Fixed-block models build at session creation; Aion builds at warmup; engines cached in `cache/tensorrt/` |
+| TensorRT | `runtime/NVIDIA/CUDA`, `runtime/NVIDIA/TensorRT`, `runtime/NVIDIA/Compute` | 31 | One session per enhancement worker; interpolation: one session, one worker | Fixed-block models build at session creation, one session at a time; Aion builds at warmup; engines cached in `cache/tensorrt/` |
 | DirectML | `runtime/DirectML` | 24 | One session, one worker | Sessions are recreated per process; no compile cache |
 | OpenVINO | `runtime/OpenVINO` | 24 | Shared session, concurrent runs | Compiles at session creation; blobs cached in `cache/openvino/`; Aion fixes tile dimensions |
 | CPU | Any installed ONNX Runtime | - | Shared session | None |
@@ -230,6 +232,7 @@ Candidates with `Wc <= o` or `Hc <= o` are skipped. The lowest score wins. Candi
 | Nyx 2x | 288×288, 480×384, 672×576, 1024×768 |
 | Nyx Fast | 288×288, 480×384, 672×576 |
 | Apollo | The nine above plus 704×1152, 1056×1088, 1344×1152 |
+| Chronos Fast | The nine above plus 704×1152 |
 
 Aion uses a pixel budget instead of a tile table:
 
@@ -274,7 +277,7 @@ Interpolation batches tiles:
 | `in8x` | `[batch, tileH/4, tileW/4, 24]` for Aion |
 | `out` | `[batch, tileH, tileW, 24 or 48]` |
 
-Default batch is 4; it drops to 1 when a tile covers the full width or height. The model batch dimension and tile count are additional limits.
+Default batch is 4; it drops to 1 when a tile covers the full width or height. The model batch dimension and tile count are additional limits. Chronos Fast uses one input `[batch,tileH,tileW,7]` (frame A, frame B and t) and returns one frame `[batch,tileH,tileW,3]`; its fixed batch of 1 keeps the batch at one tile.
 
 ## 6 Temporal processing
 
@@ -299,7 +302,7 @@ Proteus temporal feedback:
 
 Interpolation uses four source frames in order `u0-1`, `u0`, `u1`, `u1+1`; boundaries clamp. `u1-u0 = gap`.
 
-Each interval outputs `span = gap * factor` subframe steps. The model produces `subdiv` subframes per inference: Apollo 8, Aion 16. For output position `i`:
+Each interval outputs `span = gap * factor` subframe steps. Subframe models produce `subdiv` subframes per inference (Apollo 8, Aion 16); Chronos Fast uses `subdiv = 8` steps but produces one frame per inference from frame A, frame B and `t = (k+1)/subdiv`. For output position `i`:
 
 1. `t = i / span`
 2. `k = round(t * subdiv) - 1`
@@ -311,6 +314,7 @@ Equal `k` values are deduplicated, inferred once and repeated. Output frame coun
 |---|---|---|
 | Apollo | 2/4/8 | 10/12/16 reuse subframes |
 | Aion | 2/4/8/16 | 3/6/10/12 use the nearest subframe |
+| Chronos Fast | 2/4/8 | 10/12/16 reuse subframes |
 
 Duplicate frames use the fraction of significantly changed pixels:
 
@@ -374,7 +378,7 @@ Frame ranges:
 
 Decode uses ffmpeg `select='between(n,start,end)'` and `-vsync 0`; the mux pass trims audio to the same source interval. Rotation metadata is applied during probe, so tiling and output sizes use display orientation.
 
-Output names are `<input>_<model short><version>`, for example `_prob4`, `_nyx3`, `_nxf1`, `_ghq5`, `_gcg5`, `_apo8` or `_aion1`. Sequential processing appends tags carried by the input name; collisions append `(N)` before the tag. Custom names use the same deduplication.
+Output names are `<input>_<model short><version>`, for example `_prob4`, `_nyx3`, `_nxf1`, `_ghq5`, `_gcg5`, `_apo8`, `_aion1` or `_chf3`. Sequential processing appends tags carried by the input name; collisions append `(N)` before the tag. Custom names use the same deduplication.
 
 Preview processes a short source range at the current playback position. Duration comes from `previewDuration` in the job request (the UI offers 2, 10, 20 and 30 seconds and persists the choice in the config); the config default is 2 seconds. Files are written to `cache/preview/`, kept for the session and cleared when the Web UI starts. After preview or a full run, the UI enters compare mode: interpolation uses side-by-side, enhancement uses a divider. Processed video loops and the four modes switch without interrupting playback except when switching to original, which pauses. `--video-device` selects software, NVDEC or Quick Sync decode; hardware decode downloads with `hwdownload`, and zero decoded frames is an error.
 
@@ -426,7 +430,7 @@ Tile selection, parameter order, scene threshold, duplicate-frame threshold, kee
 | Factors and boundaries | 3/6/10/12 use nearest-subframe approximation; Topaz drops 1–3 frames at some duplicate-frame boundaries, Gopaz keeps output count and FPS unchanged |
 | keepColor | Lab mean/variance matching is approximate; residual is about one 8-bit level |
 | Aion | Strip tiling wastes less overlap than square tiles but can show seams; increase `--overlap`. Aion is unsupported on OpenVINO NPU |
-| Backend concurrency | TensorRT and DirectML force one session and one worker; DirectML forbids concurrent `Run`; OpenVINO supports concurrent `Run` |
+| Backend concurrency | TensorRT and DirectML sessions forbid concurrent `Run`: TensorRT enhancement runs one session per worker; TensorRT interpolation and DirectML use one session and one worker; OpenVINO supports concurrent `Run` |
 | DirectML | `device_id` follows DXGI enumeration order; Intel NPU is not a D3D12 adapter, so NPU requires OpenVINO |
 | OpenVINO NPU | Tiles are limited to 576×672; larger tiles are reduced automatically |
 | Automatic parameters | `tvai_pe` parameter estimation is not integrated |

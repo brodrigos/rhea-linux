@@ -60,7 +60,7 @@ func benchEnhanceFrame(b *testing.B, outW, outH int, keepColor bool) {
 	for i := range outTile {
 		outTile[i] = f32tof16(float32((i*7+13)%1000) / 1000)
 	}
-	exec := func(inputs []enhanceInput) (tileOutput, error) {
+	exec := func(inputs []enhanceInput, _ *Session) (tileOutput, error) {
 		return tileOutput{rawView: rawView{f16: outTile}}, nil
 	}
 	b.ReportAllocs()

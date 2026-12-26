@@ -34,17 +34,26 @@ func (z *zipCrypto) init(password []byte) {
 	}
 }
 
+// crc32Table is the reflected 0xEDB88320 lookup table for crc32Byte.
+var crc32Table = func() [256]uint32 {
+	var t [256]uint32
+	for i := range t {
+		c := uint32(i)
+		for range 8 {
+			if c&1 != 0 {
+				c = (c >> 1) ^ 0xEDB88320
+			} else {
+				c >>= 1
+			}
+		}
+		t[i] = c
+	}
+	return t
+}()
+
 // crc32Byte updates CRC32 with the 0xEDB88320 polynomial for one byte.
 func crc32Byte(crc uint32, b byte) uint32 {
-	crc ^= uint32(b)
-	for range 8 {
-		if crc&1 != 0 {
-			crc = (crc >> 1) ^ 0xEDB88320
-		} else {
-			crc >>= 1
-		}
-	}
-	return crc
+	return crc32Table[byte(crc)^b] ^ (crc >> 8)
 }
 
 // Extract decompresses the ONNX payload from .tz data.

@@ -33,6 +33,8 @@ type VideoInfo struct {
 
 // ProbeVideo reads video information with ffprobe. Width and Height reflect the
 // display orientation, which is also the orientation ffmpeg decodes by default.
+// A container without nb_frames (many Matroska files) gets a packet count; that
+// second probe reads the whole file, so it only runs in that case.
 func ProbeVideo(ffprobe, path string) (*VideoInfo, error) {
 	cmd := exec.Command(ffprobe, "-v", "error",
 		"-select_streams", "v:0",
@@ -75,6 +77,14 @@ func ProbeVideo(ffprobe, path string) (*VideoInfo, error) {
 	if avgFPS > 0 && info.FPS > 0 && math.Abs(avgFPS-info.FPS) > info.FPS*0.01 {
 		info.VFR = true
 	}
+	// nb_frames is missing in many Matroska files. Count the packets in that
+	// case: the container duration can include a longer audio track and
+	// overestimate the video frames.
+	if info.Frames <= 0 {
+		if n := countVideoPackets(ffprobe, path); n > 0 {
+			info.Frames = n
+		}
+	}
 	if info.Frames <= 0 && info.Duration > 0 && info.FPS > 0 {
 		info.Frames = int(math.Round(info.Duration * info.FPS))
 	}
@@ -85,6 +95,24 @@ func ProbeVideo(ffprobe, path string) (*VideoInfo, error) {
 	}
 	info.Width, info.Height = orientedSize(info.Width, info.Height, info.Rotation)
 	return info, nil
+}
+
+// countVideoPackets counts the video packets of a container that has no
+// nb_frames. It reads the file, so it is only used as a fallback.
+func countVideoPackets(ffprobe, path string) int {
+	out, err := exec.Command(ffprobe, "-v", "error", "-select_streams", "v:0", "-count_packets",
+		"-show_entries", "stream=nb_read_packets", "-of", "default=noprint_wrappers=1", path).Output()
+	if err != nil {
+		return 0
+	}
+	for _, line := range splitLines(string(out)) {
+		if hasPrefix(line, "nb_read_packets=") {
+			if n, err := strconv.Atoi(line[16:]); err == nil {
+				return n
+			}
+		}
+	}
+	return 0
 }
 
 // orientedSize swaps width and height for quarter-turn rotations so the result

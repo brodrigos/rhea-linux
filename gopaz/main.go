@@ -12,7 +12,7 @@ import (
 )
 
 // version is the CLI version.
-const version = "v0.3.4"
+const version = "v0.3.5"
 
 // globalFlagAction classifies global help and version flags anywhere in the CLI args.
 func globalFlagAction(args []string) string {
@@ -121,7 +121,7 @@ func usage() {
 	fmt.Println()
 	helpHeader("Models:")
 	helpModel("enhancement", "proteus, gaia, gaia-cg, nyx, nyx-fast, rhea, rhea-xl")
-	helpModel("interpolation", "apollo, aion")
+	helpModel("interpolation", "apollo, aion, chronos-fast")
 	fmt.Println()
 	helpHeader("Enhancement parameters (Proteus, Nyx, Rhea; -100 to 100):")
 	helpOption("--denoise", "Reduce noise")
@@ -135,6 +135,9 @@ func usage() {
 	helpOption("--factor <N>", "Slow motion factor 2,3,4,6,8,10,12,16; source FPS is kept and duration becomes N times")
 	helpOption("--sensitivity <n>", "Duplicate replacement sensitivity 0-100; rdt = sensitivity/500000, 0 disables")
 	helpOption("--rdt <v>", "Raw rdt override -0.01 to 0.2; -1 uses sensitivity")
+	helpOption("--enhance <model>", "Upscale/restore each interpolated frame in the same pass (rhea, rhea-xl, proteus, nyx)")
+	helpOption("--width <w>", "Enhance output width; aspect is kept and the frame is padded when --height is set")
+	helpOption("--height <h>", "Enhance output height (e.g. 1080 for 1920x1080 with --width 1920)")
 	fmt.Println()
 	helpHeader("Common options:")
 	helpOption("--gpu <id>", "-2 auto, -1 CPU, 0+ device index fallback when --device is omitted (default -2)")
@@ -169,6 +172,49 @@ func usage() {
 	helpOption("--audio-bitrate <kbps>", "Audio bitrate (default 320)")
 }
 
+// enhanceFlags holds the enhancement flags shared by the upscale and
+// interpolate commands.
+type enhanceFlags struct {
+	auto           *bool
+	kcolor         *int
+	sceneThreshold *float64
+	deblur         *float64
+	denoise        *float64
+	detail         *float64
+	dehalo         *float64
+	sharpen        *float64
+	fixComp        *float64
+}
+
+// addEnhanceFlags registers the enhancement model flags on fs.
+func addEnhanceFlags(fs *flag.FlagSet) enhanceFlags {
+	return enhanceFlags{
+		auto:           fs.Bool("auto", false, "automatic enhancement parameters"),
+		kcolor:         fs.Int("kcolor", 1, "keepColor correction 0/1"),
+		sceneThreshold: fs.Float64("scene-threshold", 6.5, "scene change threshold for enhancement models"),
+		deblur:         fs.Float64("deblur", 0, "enhancement deblur"),
+		denoise:        fs.Float64("denoise", 0, "enhancement reduce noise"),
+		detail:         fs.Float64("detail", 0, "enhancement recover details"),
+		dehalo:         fs.Float64("dehalo", 0, "enhancement remove halos"),
+		sharpen:        fs.Float64("sharpen", 0, "enhancement sharpen"),
+		fixComp:        fs.Float64("fix-compression", 0, "enhancement fix compression artifacts"),
+	}
+}
+
+// params returns the parameter map with only the keys the model uses.
+func (f enhanceFlags) params(m *Model) map[string]float64 {
+	params := map[string]float64{
+		"denoise": *f.denoise, "detail": *f.detail, "dehalo": *f.dehalo,
+		"sharpen": *f.sharpen, "fix-compression": *f.fixComp, "deblur": *f.deblur,
+	}
+	for k := range params {
+		if !m.HasParam(k) {
+			delete(params, k)
+		}
+	}
+	return params
+}
+
 func cmdUpscale(args []string) error {
 	fs := flag.NewFlagSet("upscale", flag.ExitOnError)
 	in := fs.String("i", "", "input video")
@@ -181,13 +227,10 @@ func cmdUpscale(args []string) error {
 	provider := fs.String("provider", "cuda", "inference provider")
 	device := fs.String("device", "", "provider device")
 	videoDevice := fs.String("video-device", "sw", "video decode acceleration sw, cuda or qsv")
-	auto := fs.Bool("auto", false, "let the AI model pick Proteus parameters per frame")
 	threads := fs.Int("threads", 0, "inference thread count")
 	workers := fs.Int("workers", 0, "parallel workers, 0 = auto")
 	vram := fs.Float64("vram", 0, "per-session VRAM limit in GB, 0 = auto")
 	overlap := fs.Int("overlap", 0, "block overlap, 0 = auto")
-	kcolor := fs.Int("kcolor", 1, "keepColor correction 0/1")
-	sceneThreshold := fs.Float64("scene-threshold", 6.5, "scene change threshold")
 	ffmpeg := fs.String("ffmpeg", "", "ffmpeg path")
 	ffprobe := fs.String("ffprobe", "", "ffprobe path")
 	start := fs.Int("start", -1, "first frame")
@@ -202,12 +245,7 @@ func cmdUpscale(args []string) error {
 	av1Preset := fs.Int("av1-preset", defaultAV1Preset, "SVT-AV1 preset 4/6/8")
 	audioCodec := fs.String("audio-codec", "copy", "audio codec copy/aac/ac3/pcm/vorbis/none")
 	audioBitrate := fs.Int("audio-bitrate", 0, "audio bitrate in kbps")
-	denoise := fs.Float64("denoise", 0, "reduce noise")
-	detail := fs.Float64("detail", 0, "recover details")
-	dehalo := fs.Float64("dehalo", 0, "remove halos")
-	sharpen := fs.Float64("sharpen", 0, "sharpen")
-	fixComp := fs.Float64("fix-compression", 0, "fix compression artifacts")
-	deblur := fs.Float64("deblur", 0, "deblur")
+	ef := addEnhanceFlags(fs)
 	fs.Parse(args)
 
 	if *in == "" || *out == "" {
@@ -227,22 +265,13 @@ func cmdUpscale(args []string) error {
 	if *encID == "auto" {
 		*encID = defaultEncoder(ff)
 	}
-	params := map[string]float64{
-		"denoise": *denoise, "detail": *detail, "dehalo": *dehalo,
-		"sharpen": *sharpen, "fix-compression": *fixComp, "deblur": *deblur,
-	}
-	for k := range params {
-		if !m.HasParam(k) {
-			delete(params, k)
-		}
-	}
 	job := UpscaleJob{
 		Input: *in, Output: *out, Ffmpeg: ff, Ffprobe: fp,
 		ModelDir: resolveModelDir(), Model: m, Scale: *scale, Width: *width, Height: *height,
-		Params: params, GPU: *gpu, Threads: *threads, Workers: *workers, VramGB: *vram, Overlap: *overlap,
-		Auto:     *auto,
+		Params: ef.params(m), GPU: *gpu, Threads: *threads, Workers: *workers, VramGB: *vram, Overlap: *overlap,
+		Auto:     *ef.auto,
 		Provider: Provider(*provider), Device: *device, VideoDevice: *videoDevice,
-		KColor: *kcolor != 0, SceneThreshold: *sceneThreshold,
+		KColor: *ef.kcolor != 0, SceneThreshold: *ef.sceneThreshold,
 		StartFrame: *start, EndFrame: *end,
 		Encode:    EncodeOptions{EncoderID: *encID, Quality: *quality, QP: *qp, RateControl: *rc, Bitrate: *bitrate, FPS: *fps, VMAFTarget: *vmafTarget, AV1Preset: *av1Preset},
 		AudioMode: *audioCodec, AudioBitrate: *audioBitrate,
@@ -282,6 +311,10 @@ func cmdInterpolate(args []string) error {
 	av1Preset := fs.Int("av1-preset", defaultAV1Preset, "SVT-AV1 preset 4/6/8")
 	audioCodec := fs.String("audio-codec", "copy", "audio codec copy/aac/ac3/pcm/vorbis/none")
 	audioBitrate := fs.Int("audio-bitrate", 0, "audio bitrate in kbps")
+	enhanceKey := fs.String("enhance", "", "run an enhancement model on every output frame in the same pass (for example rhea)")
+	width := fs.Int("width", 0, "output width after enhancement; with height, pads to this canvas")
+	height := fs.Int("height", 0, "output height after enhancement")
+	ef := addEnhanceFlags(fs)
 	fs.Parse(args)
 	if *in == "" || *out == "" {
 		return fmt.Errorf("-i and -o are required")
@@ -306,6 +339,19 @@ func cmdInterpolate(args []string) error {
 		StartFrame: *start, EndFrame: *end,
 		Encode:    EncodeOptions{EncoderID: *encID, Quality: *quality, QP: *qp, RateControl: *rc, Bitrate: *bitrate, FPS: *fps, VMAFTarget: *vmafTarget, AV1Preset: *av1Preset},
 		AudioMode: *audioCodec, AudioBitrate: *audioBitrate,
+	}
+	if *enhanceKey != "" {
+		em, err := GetModel(*enhanceKey)
+		if err != nil {
+			return err
+		}
+		if em.Kind != KindEnhance {
+			return fmt.Errorf("model %s is not an enhancement model", *enhanceKey)
+		}
+		job.Enhance = &UpscaleJob{
+			Model: em, ModelDir: job.ModelDir, Scale: 1, Width: *width, Height: *height,
+			Params: ef.params(em), Auto: *ef.auto, KColor: *ef.kcolor != 0, SceneThreshold: *ef.sceneThreshold,
+		}
 	}
 	return RunInterpolate(job)
 }

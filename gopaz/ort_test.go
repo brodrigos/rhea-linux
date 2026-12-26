@@ -88,7 +88,7 @@ func TestTensorRTProviderOptions(t *testing.T) {
 	if vals["trt_builder_optimization_level"] != "1" {
 		t.Fatalf("builder level = %q", vals["trt_builder_optimization_level"])
 	}
-	if vals["trt_max_workspace_size"] != "8589934592" {
+	if vals["trt_max_workspace_size"] != "4294967296" {
 		t.Fatalf("workspace = %q", vals["trt_max_workspace_size"])
 	}
 	if vals["trt_engine_cache_enable"] != "1" || vals["trt_engine_cache_prefix"] != "aion" {

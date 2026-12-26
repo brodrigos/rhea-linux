@@ -17,8 +17,8 @@ func hasTile(tiles [][2]int, w, h int) bool {
 
 // TestModelDefaults checks model ranges, tile tables, and default overlap.
 func TestModelDefaults(t *testing.T) {
-	if len(ModelKeys()) != 9 {
-		t.Fatalf("模型数量 = %d, want 9", len(ModelKeys()))
+	if len(ModelKeys()) != 10 {
+		t.Fatalf("模型数量 = %d, want 10", len(ModelKeys()))
 	}
 	if !hasTile(ModelRegistry()["proteus"].TileHW, 672, 576) {
 		t.Fatalf("proteus 缺少 672x576")
@@ -28,6 +28,25 @@ func TestModelDefaults(t *testing.T) {
 	}
 	if got := ModelRegistry()["aion"].BlockOverlapOrDefault(); got != 32 {
 		t.Fatalf("aion overlap = %d, want 32", got)
+	}
+	chf := ModelRegistry()["chronos-fast"]
+	if !chf.Timestep || chf.OutFrames != 8 {
+		t.Fatalf("chronos-fast timestep=%v out=%d, want true/8", chf.Timestep, chf.OutFrames)
+	}
+	if !hasTile(chf.TileHW, 384, 480) || hasTile(chf.TileHW, 1056, 1088) {
+		t.Fatalf("chronos-fast tiles = %v", chf.TileHW)
+	}
+	dir := t.TempDir()
+	p := filepath.Join(dir, "chf-v3-fp16-480x384-ox.tz")
+	if err := os.WriteFile(p, []byte("tz"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := chf.TZPath(dir, 384, 480, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(got) != "chf-v3-fp16-480x384-ox.tz" {
+		t.Fatalf("chronos-fast path = %s", filepath.Base(got))
 	}
 	if got := ModelRegistry()["proteus"].BlockOverlapOrDefault(); got != 48 {
 		t.Fatalf("proteus overlap = %d, want 48", got)
@@ -151,7 +170,7 @@ func TestModelAutoFile(t *testing.T) {
 			t.Fatalf("%s should declare an auto parameter model", key)
 		}
 	}
-	for _, key := range []string{"gaia", "gaia-cg", "apollo", "aion"} {
+	for _, key := range []string{"gaia", "gaia-cg", "apollo", "aion", "chronos-fast"} {
 		if ModelRegistry()[key].AutoFile != "" {
 			t.Fatalf("%s should not declare an auto parameter model", key)
 		}

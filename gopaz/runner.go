@@ -110,11 +110,10 @@ func (r *Runner) HasInput(name string) bool {
 func (r *Runner) Overlap() int { return r.overlap }
 
 // BatchLimit returns the maximum tile batch size for an interpolation model.
+// A fixed batch of 1 on the first input caps the batch at one tile.
 func (r *Runner) BatchLimit() int {
-	for _, in := range r.inputs {
-		if in.Name == "in0" && len(in.Dim) > 0 && in.Dim[0] == 1 {
-			return 1
-		}
+	if len(r.inputs) > 0 && len(r.inputs[0].Dim) > 0 && r.inputs[0].Dim[0] == 1 {
+		return 1
 	}
 	return 4
 }
@@ -149,21 +148,8 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 			return nil, err
 		}
 	}
-	nInst := cfg.Instances
-	if nInst <= 0 {
-		nInst = 1
-	}
-	if m.Kind == KindEnhance || providerSingleThreaded(provider) {
-		nInst = 1
-	}
-	if nInst < 1 {
-		nInst = 1
-	}
-	if nInst > 3 {
-		nInst = 3
-	}
 	nWorkers := cfg.Workers
-	if providerSingleThreaded(provider) {
+	if providerSingleThreaded(provider) && !providerSessionPerWorker(provider, m.Kind) {
 		nWorkers = 1
 	} else if nWorkers <= 0 {
 		nWorkers = providerDefaultWorkers(provider, m.Kind, device)
@@ -183,6 +169,28 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 	}
 	if nWorkers > 8 {
 		nWorkers = 8
+	}
+	if providerSessionPerWorker(provider, m.Kind) && nWorkers > 3 {
+		// Each TensorRT enhancement worker needs its own session and engine.
+		Warnf("TensorRT enhancement uses one session per worker; limiting workers to 3")
+		nWorkers = 3
+	}
+	nInst := cfg.Instances
+	if nInst <= 0 {
+		nInst = 1
+	}
+	if m.Kind == KindEnhance || providerSingleThreaded(provider) {
+		nInst = 1
+	}
+	if nInst < 1 {
+		nInst = 1
+	}
+	if nInst > 3 {
+		nInst = 3
+	}
+	if providerSessionPerWorker(provider, m.Kind) {
+		// TensorRT sessions cannot be shared: one session per worker.
+		nInst = nWorkers
 	}
 	overlap := cfg.Overlap
 	if overlap <= 0 {
@@ -506,18 +514,30 @@ func readModel(path string) ([]byte, error) {
 }
 
 // createSessions creates n identically configured sessions concurrently.
+// TensorRT sessions are created one at a time: the first session may build
+// the engine and save it to the cache, and the next sessions load that engine
+// instead of building a second engine in parallel.
 func createSessions(env *Env, modelData []byte, so SessionOptions, n int) ([]*Session, error) {
 	out := make([]*Session, n)
 	errs := make([]error, n)
-	var wg sync.WaitGroup
-	for i := range n {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+	if so.Provider == ProviderTensorRT {
+		for i := range n {
 			out[i], errs[i] = NewSessionFromBytes(env, modelData, so)
-		}(i)
+			if errs[i] != nil {
+				break
+			}
+		}
+	} else {
+		var wg sync.WaitGroup
+		for i := range n {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				out[i], errs[i] = NewSessionFromBytes(env, modelData, so)
+			}(i)
+		}
+		wg.Wait()
 	}
-	wg.Wait()
 	for _, err := range errs {
 		if err != nil {
 			for _, s := range out {
@@ -710,9 +730,15 @@ func (r *Runner) prepareEnhanceTile(window []*Frame, x, y, ox, oy, scale int, sc
 	return inputs, nil
 }
 
-// execEnhanceTile runs the loaded model on the prepared inputs and returns a
-// view of the output tile. The caller must call release after using the view.
+// execEnhanceTile runs the loaded model on the prepared inputs with the main
+// session and returns a view of the output tile. The caller must call release
+// after using the view.
 func (r *Runner) execEnhanceTile(inputs []enhanceInput, scale int) (tileOutput, error) {
+	return r.execEnhanceTileOn(r.sess, inputs, scale)
+}
+
+// execEnhanceTileOn runs one enhancement tile on sess.
+func (r *Runner) execEnhanceTileOn(sess *Session, inputs []enhanceInput, scale int) (tileOutput, error) {
 	names := make([]string, len(inputs))
 	tensors := make([]*Tensor, len(inputs))
 	defer func() {
@@ -731,7 +757,7 @@ func (r *Runner) execEnhanceTile(inputs []enhanceInput, scale int) (tileOutput, 
 		tensors[i] = t
 	}
 	t0 := time.Now()
-	outs, err := r.sess.Run(names, tensors, []string{r.outputName()})
+	outs, err := sess.Run(names, tensors, []string{r.outputName()})
 	r.addInfer(time.Since(t0).Nanoseconds())
 	if err != nil {
 		return tileOutput{}, err
@@ -744,6 +770,15 @@ func (r *Runner) execEnhanceTile(inputs []enhanceInput, scale int) (tileOutput, 
 		return tileOutput{}, err
 	}
 	return tileOutput{rawView: view, release: out.Destroy}, nil
+}
+
+// sessionForWorker returns the session that serves worker i. TensorRT
+// enhancement has one session per worker; other providers share sessions.
+func (r *Runner) sessionForWorker(i int) *Session {
+	if len(r.pool) == 0 {
+		return r.sess
+	}
+	return r.pool[i%len(r.pool)]
 }
 
 // addInfer accumulates inference nanoseconds atomically.

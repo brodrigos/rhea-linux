@@ -77,6 +77,10 @@ type Model struct {
 	CenterIdx int
 	// OutFrames is the number of intermediate frames produced per inference.
 	OutFrames int
+	// Timestep marks a two-frame timestep model such as Chronos Fast: each
+	// inference takes frame A, frame B and a time t in [0,1] and returns one
+	// frame, so every [OutFrames] step needs its own inference.
+	Timestep bool
 	// BottomFile is the bottom model used by two-stage interpolation, such as aiob for Aion.
 	BottomFile string
 }
@@ -131,6 +135,12 @@ var apolloTiles = [][2]int{
 	{704, 1152}, {1056, 1088}, {1344, 1152},
 }
 
+// chfTiles is the Chronos Fast tile table from chf-3.json, as {W, H}.
+var chfTiles = [][2]int{
+	{288, 288}, {352, 256}, {480, 384}, {384, 480}, {384, 576},
+	{416, 576}, {672, 384}, {576, 448}, {672, 576}, {704, 1152},
+}
+
 // nyxTiles1x is the Nyx v3 1x tile table, as {W, H}.
 var nyxTiles1x = [][2]int{
 	{288, 288}, {480, 384}, {672, 576}, {1024, 1088},
@@ -181,6 +191,15 @@ func ModelRegistry() map[string]*Model {
 			OutFrames: 16, BottomFile: "aiob-v1-fp16-ox.tz", BlockOverlap: 32,
 			NPUUnsupported: true,
 		},
+		// Chronos Fast (chf-v3) is a two-frame timestep interpolator: each
+		// inference takes two frames and a time t in [0,1] and returns one
+		// intermediate frame, so every subframe costs a separate inference.
+		"chronos-fast": {
+			Key: "chronos-fast", Dir: "chf", Short: "chf", Version: "3", Kind: KindInterp,
+			Display: "Chronos Fast", Scales: nil, TileHW: chfTiles,
+			Params: nil, FilePrefix: "chf-v3", FileHasScale: false,
+			OutFrames: 8, Timestep: true,
+		},
 		"nyx": {
 			Key: "nyx", Dir: "nyx", Short: "nyx", Version: "3", Kind: KindEnhance,
 			Display: "Nyx", Scales: []int{1, 2}, TileHWByScale: map[int][][2]int{1: nyxTiles1x, 2: nyxTiles2x},
@@ -227,7 +246,7 @@ func GetModel(key string) (*Model, error) {
 
 // ModelKeys returns every CLI model name in a stable order.
 func ModelKeys() []string {
-	return []string{"proteus", "gaia", "gaia-cg", "apollo", "aion", "nyx", "nyx-fast", "rhea", "rhea-xl"}
+	return []string{"proteus", "gaia", "gaia-cg", "apollo", "aion", "chronos-fast", "nyx", "nyx-fast", "rhea", "rhea-xl"}
 }
 
 // TZPath locates the .onnx or .tz file for the given tile size and scale.

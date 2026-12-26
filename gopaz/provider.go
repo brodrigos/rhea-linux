@@ -53,9 +53,18 @@ func providerNeedsCUDA(p Provider) bool {
 	return p == ProviderCUDA || p == ProviderTensorRT
 }
 
-// providerSingleThreaded reports whether a provider requires serial inference.
+// providerSingleThreaded reports whether a provider session requires serial
+// inference. TensorRT enhancement uses one session per worker (see
+// providerSessionPerWorker) instead of sharing the session.
 func providerSingleThreaded(p Provider) bool {
 	return p == ProviderTensorRT || p == ProviderDML
+}
+
+// providerSessionPerWorker reports whether every worker needs its own session.
+// TensorRT sessions cannot run concurrently, so TensorRT enhancement runs one
+// session per worker instead of sharing a session.
+func providerSessionPerWorker(p Provider, kind Kind) bool {
+	return p == ProviderTensorRT && kind == KindEnhance
 }
 
 // providerDefaultWorkers returns the automatic worker count for a provider.

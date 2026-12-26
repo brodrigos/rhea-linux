@@ -263,12 +263,16 @@ func keyValuePointers(vals map[string]string) ([]*byte, []*byte, []uintptr, []ui
 }
 
 // tensorRTProviderOptions builds the TensorRT execution provider options.
+// Builder level 1 keeps the engine build short; level 5 built the Rhea engine
+// in 10.6 min with no speed gain over level 1 with two sessions.
+// The 4 GiB workspace caps the builder scratch so two sessions fit in an 8 GB
+// GPU; sessions are created one at a time (see createSessions).
 func tensorRTProviderOptions(opt SessionOptions) map[string]string {
 	vals := map[string]string{
 		"device_id":                      strconv.Itoa(opt.CUDADeviceID),
 		"trt_fp16_enable":                "1",
 		"trt_builder_optimization_level": "1",
-		"trt_max_workspace_size":         "8589934592",
+		"trt_max_workspace_size":         "4294967296",
 	}
 	if opt.TRTCacheDir != "" {
 		vals["trt_engine_cache_enable"] = "1"

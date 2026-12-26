@@ -22,8 +22,9 @@ type tileOutput struct {
 	release func()
 }
 
-// enhanceTileExecutor runs the model for one prepared tile.
-type enhanceTileExecutor func(inputs []enhanceInput) (tileOutput, error)
+// enhanceTileExecutor runs the model for one prepared tile. sess is the
+// session assigned to the calling worker.
+type enhanceTileExecutor func(inputs []enhanceInput, sess *Session) (tileOutput, error)
 
 // tileScratch holds reusable buffers for one enhancement worker slot. Each
 // slot is indexed by the input position in the runner's input list, so the
@@ -171,9 +172,10 @@ func (e *enhancePipeline) nextCanvas() *Frame {
 	return f
 }
 
-// execTile runs the model for one prepared tile using the job's output scale.
-func (e *enhancePipeline) execTile(inputs []enhanceInput) (tileOutput, error) {
-	return e.r.execEnhanceTile(inputs, e.p.scale)
+// execTile runs the model for one prepared tile on sess using the job's
+// output scale.
+func (e *enhancePipeline) execTile(inputs []enhanceInput, sess *Session) (tileOutput, error) {
+	return e.r.execEnhanceTileOn(sess, inputs, e.p.scale)
 }
 
 // processFrame runs the tile loop for one frame using exec for each tile and
@@ -202,13 +204,14 @@ func (e *enhancePipeline) processFrame(window []*Frame, exec enhanceTileExecutor
 	for wi := range nw {
 		wg.Go(func() {
 			sc := e.workers[wi]
+			sess := r.sessionForWorker(wi)
 			for tp := range tasks {
 				inputs, err := r.prepareEnhanceTile(window, tp.x, tp.y, tp.x*p.scale, tp.y*p.scale, p.scale, sc)
 				if err != nil {
 					setErr(err)
 					continue
 				}
-				out, err := exec(inputs)
+				out, err := exec(inputs, sess)
 				if err != nil {
 					setErr(err)
 					continue

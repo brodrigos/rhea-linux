@@ -18,7 +18,7 @@ Gopaz runs Topaz Video AI models locally on Windows. The core is pure Go: no cgo
 - **Local UI** — on Linux, a native desktop window (GTK3/WebKit2GTK, no browser needed); on all platforms the built-in web UI at `http://127.0.0.1:8765`. Import a video, preview a short range, compare the original and processed video side by side or with a divider, loop playback, and follow progress, speed, ETA and live logs.
 - **Enhancement** — Proteus and Nyx with six parameters and automatic per-frame parameter prediction; Gaia and Gaia-CG for live action and computer-generated content; Nyx Fast for quick denoise; Rhea and Rhea XL for temporal enhancement. 1x, 2x and 4x.
 - **Resolution control** — Rhea and Rhea XL run at their native 4x and offer 1x, 2x or 4x output; every enhancement model accepts a custom output resolution (`--width`/`--height` or the Width/Height fields).
-- **Interpolation** — Apollo and Aion, from 2x to 16x slow motion, with scene-aware windowing and duplicate-frame replacement.
+- **Interpolation** — Apollo, Aion and Chronos Fast, from 2x to 16x slow motion, with scene-aware windowing and duplicate-frame replacement.
 - **Backends** — CUDA, TensorRT and DirectML on GPU, OpenVINO on GPU or NPU, plus CPU fallback. The inference backend is independent of the video encoder.
 - **Encoding** — NVIDIA NVENC and Intel Quick Sync H.264/H.265, plus software H.264, VP9, FFV1 and AV1 SVT-AV1 10-bit (`av1-svt-10bit`); audio copy, AAC, AC3, PCM or Vorbis. Slow-motion audio is retimed automatically. Output frame rate can be changed during encoding (`--fps`, e.g. 60, 90 or 120 fps) while keeping duration. AV1 SVT-AV1 in CQ mode picks the CRF automatically for a VMAF target (`--vmaf-target`, default 95) with preset 8, 6 or 4 (`--av1-preset`): up to three lossless samples of the processed video are scored with ffmpeg's built-in `libvmaf`, and the final encode uses the highest CRF (smallest file) that meets the target. No external tool is needed.
 - **Portable** — one executable plus optional runtime and model packs. Missing backends and models are simply hidden from the UI; add the folders and refresh.
@@ -38,18 +38,19 @@ Gopaz runs Topaz Video AI models locally on Windows. The core is pure Go: no cgo
 | Rhea XL | Enhance | 1x / 2x / 4x | Larger Rhea variant; native 4x, Lanczos resize for 1x/2x (fork) |
 | Apollo | Interpolate | 2x–16x | Up to 8 subframes per inference |
 | Aion | Interpolate | 2x–16x | 16 subframes, two-stage inference |
+| Chronos Fast | Interpolate | 2x–16x | Two frames plus time t per inference; one intermediate frame each step |
 
-Gopaz implements these nine models. Other Topaz models such as Iris, Theia and Artemis are not yet supported. See [ARCHITECTURE.md](ARCHITECTURE.md) for the inference pipeline.
+Gopaz implements these ten models. Other Topaz models such as Iris, Theia and Artemis are not yet supported. See [ARCHITECTURE.md](ARCHITECTURE.md) for the inference pipeline.
 
 ## Download
 
 ### Linux AppImage (fork)
 
-Download `Gopaz-v0.3.4-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
+Download `Gopaz-v0.3.5-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
 
 ```bash
-chmod +x Gopaz-v0.3.4-x86_64.AppImage
-./Gopaz-v0.3.4-x86_64.AppImage
+chmod +x Gopaz-v0.3.5-x86_64.AppImage
+./Gopaz-v0.3.5-x86_64.AppImage
 ```
 
 It opens a native desktop window (GTK3 + WebKit2GTK), not a browser. The AppImage bundles ffmpeg, GStreamer plugins, WebKitGTK libraries and helper processes (the patched `libwebkit2gtk` loads them from `/tmp/.gopaz-webkit-4.1`, a symlink to the bundled directory), schemas, icons and a CPU ONNX Runtime. It requires an X11/Wayland desktop with the usual base libraries (glibc, libstdc++, X11/Wayland, GL, fontconfig are not bundled) and **glibc 2.44 or newer** (built and tested on Arch Linux). Models are not bundled (Topaz license): place them in `~/.local/share/Gopaz/models`, `~/Applications/Gopaz/models`, `$PWD/models` or set `GOPAZ_MODEL_DIR`. CUDA is optional: an external runtime (`NVIDIA/CUDA`, `NVIDIA/Compute`) in `~/.local/share/Gopaz/runtime`, `~/Applications/Gopaz/runtime`, `$PWD/runtime` or `GOPAZ_RUNTIME_DIR` is detected automatically; without one the bundled CPU runtime is used.
@@ -76,6 +77,7 @@ Grab `gopaz.exe` and the packs you need from [Releases](https://github.com/zyoun
 | `rxl-v1-fgnet-fp16-*-4x-ox.tz` | `models/` | Rhea XL; 9 tiles (fork) |
 | `apollo-1.zip`, `apollo-2.zip` | `models/` | Apollo; both cover all tile sizes |
 | `aion.zip` | `models/` | Aion |
+| `chf-v3-fp16-<H>x<W>-ox.tz` | `models/` | Chronos Fast; tile files from the CDN `veai-models.topazlabs.com` (fork) |
 
 CUDA also needs the NVIDIA driver. `CUDA.zip` contains the ONNX Runtime build with the CUDA and TensorRT execution providers; `Compute.zip` contains the CUDA math libraries and cuDNN. TensorRT, DirectML and OpenVINO each add one runtime folder. The CPU provider can use any of these ONNX Runtime builds.
 
@@ -94,7 +96,8 @@ Gopaz/
 │  ├─ nyx-fast/
 │  ├─ gaia/
 │  ├─ apollo/
-│  └─ aion/
+│  ├─ aion/
+│  └─ chf/
 ├─ runtime/
 │  ├─ NVIDIA/
 │  │  ├─ CUDA/
@@ -181,7 +184,7 @@ Common options:
 
 Run `gopaz help` for the full list, including threads, workers, VRAM limits, tiling overlap and audio options.
 
-Output files are named `<input>_<model tag>` by default, for example `_prob4`, `_ghq5`, `_gcg5`, `_apo8` or `_aion1`. Existing files get a `(N)` suffix.
+Output files are named `<input>_<model tag>` by default, for example `_prob4`, `_ghq5`, `_gcg5`, `_apo8`, `_aion1` or `_chf3`. Existing files get a `(N)` suffix.
 
 ## Configuration
 
@@ -247,7 +250,7 @@ GOPAZ_E2E=1 go test . -run E2E -v
 - Rhea/Rhea XL 1x and 2x output is a Lanczos-3 downscale of the native 4x result, not a separate model.
 - The pipeline is RGB24 end to end; 10-bit and YUV output are not implemented.
 - Apollo 10/12/16 subframe reuse and exact Topaz duplicate-frame boundaries are approximations.
-- TensorRT and DirectML use one session and one worker; OpenVINO supports concurrent runs.
+- TensorRT enhancement runs one session per worker; TensorRT interpolation and DirectML use one session and one worker; OpenVINO supports concurrent runs.
 - Performance depends on the GPU, driver, runtime version and model size.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for backends, tiling, color handling, failure modes and known limits.

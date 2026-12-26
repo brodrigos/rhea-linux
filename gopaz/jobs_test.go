@@ -46,6 +46,7 @@ func TestOutputTags(t *testing.T) {
 	}{
 		{"apollo", "apo8"},
 		{"aion", "aion1"},
+		{"chronos-fast", "chf3"},
 		{"proteus", "prob4"},
 		{"gaia", "ghq5"},
 		{"gaia-cg", "gcg5"},

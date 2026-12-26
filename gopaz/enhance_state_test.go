@@ -2,8 +2,10 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"math"
 	"slices"
+	"sync"
 	"testing"
 )
 
@@ -237,11 +239,72 @@ func TestEnhancePipelineMultiWorker(t *testing.T) {
 	}
 }
 
+// TestSessionForWorker checks the worker-to-session mapping: one session per
+// worker when the pool has one session per worker, shared sessions otherwise.
+func TestSessionForWorker(t *testing.T) {
+	r := &Runner{sess: &Session{ptr: 1}, pool: []*Session{{ptr: 1}, {ptr: 2}}}
+	if got := r.sessionForWorker(0); got != r.pool[0] {
+		t.Fatalf("worker 0 got session %p, want pool[0]", got)
+	}
+	if got := r.sessionForWorker(1); got != r.pool[1] {
+		t.Fatalf("worker 1 got session %p, want pool[1]", got)
+	}
+	if got := r.sessionForWorker(2); got != r.pool[0] {
+		t.Fatalf("worker 2 got session %p, want pool[0]", got)
+	}
+	shared := &Runner{sess: &Session{ptr: 3}}
+	if got := shared.sessionForWorker(1); got != shared.sess {
+		t.Fatalf("worker without a pool got session %p, want the main session", got)
+	}
+}
+
+// TestEnhancePipelinePoolPerWorker checks that two workers run on two
+// distinct sessions from the pool and never on the same session at once.
+func TestEnhancePipelinePoolPerWorker(t *testing.T) {
+	const fw, fh, tw, th, scale = 32, 24, 16, 12, 4
+	plan := newEnhancePlan(fw, fh, tw, th, scale, 0)
+	if len(plan.pos) < 2 {
+		t.Fatalf("plan has %d tiles, want at least 2", len(plan.pos))
+	}
+	window := []*Frame{testFramePattern(fw, fh, 31), testFramePattern(fw, fh, 32)}
+	r := rheaTestRunner(tw, th, scale, true)
+	r.pool = []*Session{{ptr: 1}, {ptr: 2}}
+	r.sess = r.pool[0]
+	r.enhPlan = plan
+	r.workers = 2
+	pipe := newEnhancePipeline(r, plan.outW, plan.outH)
+	base := fakeEnhanceExecutor(tw, th, scale)
+	var mu sync.Mutex
+	active := map[*Session]bool{}
+	used := map[*Session]int{}
+	exec := func(inputs []enhanceInput, sess *Session) (tileOutput, error) {
+		mu.Lock()
+		if active[sess] {
+			mu.Unlock()
+			return tileOutput{}, errors.New("session used by two workers at once")
+		}
+		active[sess] = true
+		used[sess]++
+		mu.Unlock()
+		out, err := base(inputs, sess)
+		mu.Lock()
+		active[sess] = false
+		mu.Unlock()
+		return out, err
+	}
+	if _, err := pipe.processFrame(window, exec); err != nil {
+		t.Fatal(err)
+	}
+	if used[r.pool[0]] == 0 || used[r.pool[1]] == 0 {
+		t.Fatalf("workers did not use both sessions: %v", used)
+	}
+}
+
 // fakeEnhanceExecutor produces a deterministic fp16 output tile derived from
 // every input bit, so a mismatch in extracted or converted inputs changes the
 // output.
 func fakeEnhanceExecutor(tw, th, scale int) enhanceTileExecutor {
-	return func(inputs []enhanceInput) (tileOutput, error) {
+	return func(inputs []enhanceInput, _ *Session) (tileOutput, error) {
 		var acc uint32 = 2166136261
 		for _, in := range inputs {
 			if in.elemType == Float16 {
@@ -322,7 +385,7 @@ func TestEnhancePipelineMatchesReference(t *testing.T) {
 						canvas := NewFrame(plan.outW, plan.outH)
 						for _, tp := range plan.pos {
 							inputs := referenceEnhanceInputs(r, window, refPrev, tp.x, tp.y, tp.x*scale, tp.y*scale, scale)
-							out, err := exec(inputs)
+							out, err := exec(inputs, r.sess)
 							if err != nil {
 								t.Fatal(err)
 							}

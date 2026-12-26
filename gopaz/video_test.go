@@ -29,6 +29,34 @@ func TestOrientedSize(t *testing.T) {
 	}
 }
 
+// TestProbeVideoFrameCount checks that a video shorter than the container (a
+// longer audio track) reports the real video frame count, not duration*fps.
+func TestProbeVideoFrameCount(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not found")
+	}
+	ffprobe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Skip("ffprobe not found")
+	}
+	path := filepath.Join(t.TempDir(), "short-video.mkv")
+	cmd := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", "testsrc=size=64x64:rate=10:duration=1.2",
+		"-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono",
+		"-t", "2", "-c:v", "ffv1", "-c:a", "pcm_s16le", path)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v: %s", err, out)
+	}
+	info, err := ProbeVideo(ffprobe, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Frames != 12 {
+		t.Fatalf("frames = %d, want 12 (container duration %.2fs)", info.Frames, info.Duration)
+	}
+}
+
 // TestVideoDecoderStderr checks that ffmpeg diagnostics reach the error path.
 func TestVideoDecoderStderr(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")

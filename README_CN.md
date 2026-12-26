@@ -18,7 +18,7 @@ Gopaz 在 Windows 本地运行 Topaz Video AI 模型。核心是纯 Go，无 cgo
 - **本地界面** — Linux 下打开原生桌面窗口（GTK3/WebKit2GTK，无需浏览器），其他平台使用内置 Web 界面（`http://127.0.0.1:8765`）。导入视频、预览当前播放位置的一小段、原画与处理后左右或分割线对比、循环播放，并查看速度、剩余时间和实时日志。
 - **增强** — Proteus 和 Nyx 提供 6 个参数和逐帧自动参数估计；Gaia 和 Gaia-CG 分别面向实拍和 CG 内容；Nyx Fast 用于快速去噪；Rhea 和 Rhea XL 用于时域增强。支持 1x、2x、4x。
 - **分辨率控制** — Rhea / Rhea XL 以原生 4x 推理并可输出 1x、2x 或 4x；所有增强模型都支持自定义输出分辨率（`--width`/`--height` 或界面中的 Width/Height）。
-- **插帧** — Apollo 和 Aion，支持 2x 到 16x 慢放，包含场景切换感知和重复帧替换。
+- **插帧** — Apollo、Aion 和 Chronos Fast，支持 2x 到 16x 慢放，包含场景切换感知和重复帧替换。
 - **后端** — CUDA、TensorRT、DirectML 使用 GPU，OpenVINO 支持 GPU/NPU，另有 CPU 回退。推理后端和视频编码器互相独立。
 - **编码** — NVIDIA NVENC 和 Intel Quick Sync 的 H.264/H.265，以及软件 H.264、VP9、FFV1 和 AV1 SVT-AV1 10-bit（`av1-svt-10bit`）；音频支持 copy、AAC、AC3、PCM、Vorbis，慢放音频自动变速。AV1 SVT-AV1 在 CQ 模式下按 VMAF 目标（`--vmaf-target`，默认 95）自动选 CRF，预设 8、6 或 4（`--av1-preset`）：用 ffmpeg 内置的 `libvmaf` 对处理后的视频最多 3 段无损采样打分，最终编码采用满足目标且文件最小的最高 CRF，无需其他软件。
 - **便携** — 一个可执行文件加可选的运行时和模型包。缺少的后端和模型不会显示在 UI 中，放好对应文件夹后刷新即可。
@@ -38,18 +38,19 @@ Gopaz 在 Windows 本地运行 Topaz Video AI 模型。核心是纯 Go，无 cgo
 | Rhea XL | 增强 | 1x / 2x / 4x | 更大的 Rhea 变体；原生 4x，1x/2x 用 Lanczos 缩放（fork） |
 | Apollo | 插帧 | 2x–16x | 每次推理最多 8 个子帧 |
 | Aion | 插帧 | 2x–16x | 16 个子帧，两级推理 |
+| Chronos Fast | 插帧 | 2x–16x | 每次推理输入两帧加时间 t，输出 1 个中间帧 |
 
-Gopaz 共实现这 9 个模型，暂不支持 Iris、Theia、Artemis。推理管线细节见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+Gopaz 共实现这 10 个模型，暂不支持 Iris、Theia、Artemis。推理管线细节见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ## 下载
 
 ### Linux AppImage（fork）
 
-到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.4-x86_64.AppImage`：
+到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.5-x86_64.AppImage`：
 
 ```bash
-chmod +x Gopaz-v0.3.4-x86_64.AppImage
-./Gopaz-v0.3.4-x86_64.AppImage
+chmod +x Gopaz-v0.3.5-x86_64.AppImage
+./Gopaz-v0.3.5-x86_64.AppImage
 ```
 
 它打开原生桌面窗口（GTK3 + WebKit2GTK），不启动浏览器。AppImage 内置 ffmpeg、GStreamer 插件、WebKitGTK 库及辅助进程（打过补丁的 `libwebkit2gtk` 从 `/tmp/.gopaz-webkit-4.1` 加载，该链接指向包内目录）、schema、图标和 CPU 版 ONNX Runtime。需要带有常见基础库的 X11/Wayland 桌面（glibc、libstdc++、X11/Wayland、GL、fontconfig 不打包），并且 **glibc ≥ 2.44**（在 Arch Linux 上构建并测试）。模型不随包分发（Topaz 许可）：放到 `~/.local/share/Gopaz/models`、`~/Applications/Gopaz/models`、`$PWD/models` 或设置 `GOPAZ_MODEL_DIR`。CUDA 可选：位于 `~/.local/share/Gopaz/runtime`、`~/Applications/Gopaz/runtime`、`$PWD/runtime` 或 `GOPAZ_RUNTIME_DIR` 的外部运行时（`NVIDIA/CUDA`、`NVIDIA/Compute`）会被自动检测；否则使用内置 CPU 运行时。
@@ -74,6 +75,7 @@ chmod +x Gopaz-v0.3.4-x86_64.AppImage
 | `gaia-2.zip` | `models/` | Gaia |
 | `apollo-1.zip`、`apollo-2.zip` | `models/` | Apollo；两个包合起来覆盖全部块尺寸 |
 | `aion.zip` | `models/` | Aion |
+| `chf-v3-fp16-<H>x<W>-ox.tz` | `models/` | Chronos Fast；CDN `veai-models.topazlabs.com` 上的块文件（fork） |
 
 CUDA 还需要 NVIDIA 驱动。`CUDA.zip` 包含带 CUDA/TensorRT 插件的 ONNX Runtime，`Compute.zip` 包含 CUDA 数学库和 cuDNN；TensorRT、DirectML、OpenVINO 各自再加一个运行时目录。CPU 后端可以使用其中任意一套 ONNX Runtime。
 
@@ -92,7 +94,8 @@ Gopaz/
 │  ├─ nyx-fast/
 │  ├─ gaia/
 │  ├─ apollo/
-│  └─ aion/
+│  ├─ aion/
+│  └─ chf/
 ├─ runtime/
 │  ├─ NVIDIA/
 │  │  ├─ CUDA/
@@ -177,7 +180,7 @@ Proteus 参数是 `--deblur`、`--denoise`、`--detail`、`--dehalo`、`--sharpe
 
 `gopaz help` 里还有线程、worker、显存上限、分块重叠和音频等完整选项。
 
-输出文件名默认为 `<输入名>_<模型标签>`，例如 `_prob4`、`_ghq5`、`_gcg5`、`_apo8`、`_aion1`；重名时自动追加 `(N)`。
+输出文件名默认为 `<输入名>_<模型标签>`，例如 `_prob4`、`_ghq5`、`_gcg5`、`_apo8`、`_aion1`、`_chf3`；重名时自动追加 `(N)`。
 
 ## 配置
 

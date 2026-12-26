@@ -177,6 +177,27 @@ func TestProviderSingleThreaded(t *testing.T) {
 	}
 }
 
+// TestProviderSessionPerWorker checks which provider/kind combinations need
+// one session per worker.
+func TestProviderSessionPerWorker(t *testing.T) {
+	cases := []struct {
+		provider Provider
+		kind     Kind
+		want     bool
+	}{
+		{ProviderTensorRT, KindEnhance, true},
+		{ProviderTensorRT, KindInterp, false},
+		{ProviderCUDA, KindEnhance, false},
+		{ProviderDML, KindEnhance, false},
+		{ProviderOpenVINO, KindEnhance, false},
+	}
+	for _, c := range cases {
+		if got := providerSessionPerWorker(c.provider, c.kind); got != c.want {
+			t.Fatalf("%v %v: got %v, want %v", c.provider, c.kind, got, c.want)
+		}
+	}
+}
+
 // TestProviderDefaultWorkers checks the automatic OpenVINO worker count.
 func TestProviderDefaultWorkers(t *testing.T) {
 	cases := []struct {
