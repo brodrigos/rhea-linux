@@ -36,6 +36,8 @@
 ### Rodada 2026-12-26 (Fila de processamento na GUI: Add queue + aba Queue)
 - **Pedido**: fila para processar vários ficheiros, numa aba nova para não poluir o visual, com um botão "Add queue" ao lado de Start.
 - **Versão v0.3.8**: a versão sobe para `v0.3.8` (`gopaz/main.go`, fallback do `packaging/build-appimage.sh`, README/README_CN com `Gopaz-v0.3.8-x86_64.AppImage`) para o asset publicado incluir os presets e a fila.
+- **Commits**: `81d7e0c` `feat(gui): add presets and processing queue` (presets + fila + docs + STATUS); `5c0d6a6` `chore(release): bump version to v0.3.8`; `docs(status): record v0.3.8 release` (este registo).
+- **Release v0.3.8**: publicado com `packaging/release.sh --notes-file` (rc=0; `go test ./...` ok; `main` e tag `v0.3.8` em `5c0d6a6` enviados para `origin`; release criada; `Gopaz-v0.3.8-x86_64.AppImage` 182.069.752 bytes, sha256 `eec4a4490c7aed7793eafdf01e84c15e4df5ebb0acf7832e6bd1ed380bd55863`, verificada `uploaded` com digest igual): https://github.com/brodrigos/rhea-linux/releases/tag/v0.3.8 (release v0.3.7 e asset `04c73755…` intactos). Asset conferido localmente: `-v` → `gopaz v0.3.8`; extraído e servido com config novo → `version: v0.3.8`, providers `auto`/`cpu`/`cuda`/`tensorrt`, `/` com `presetSelect`, `tabQueue`, `queuePanel`, `queueStartButton` e `addQueueButton` imediatamente antes de `startButton`.
 - **Código** (só frontend; servidor inalterado, continua com um job ativo de cada vez):
 
 | Arquivo | Mudança |
