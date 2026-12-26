@@ -118,13 +118,39 @@ func (r *Runner) BatchLimit() int {
 	return 4
 }
 
-// LoadRunner unpacks and loads the model, then reads its IO metadata.
+// LoadRunner unpacks and loads the model, then reads its IO metadata. When the
+// provider is auto and it resolved to TensorRT but the TensorRT session fails,
+// it retries once with CUDA.
 func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
+	r, err := loadRunner(cfg, "")
+	if err == nil || cfg.GPU == -1 {
+		return r, err
+	}
+	switch strings.ToLower(strings.TrimSpace(string(cfg.Provider))) {
+	case "", "auto":
+		if autoProvider() == ProviderTensorRT {
+			Warnf("TensorRT failed (%v); falling back to CUDA", err)
+			cuda, cudaErr := loadRunner(cfg, ProviderCUDA)
+			if cudaErr == nil {
+				return cuda, nil
+			}
+			return nil, fmt.Errorf("tensorrt: %v; cuda fallback: %w", err, cudaErr)
+		}
+	}
+	return nil, err
+}
+
+// loadRunner creates the sessions with the resolved or forced provider.
+func loadRunner(cfg UpscaleConfig, forced Provider) (*Runner, error) {
 	m := cfg.Model
 	nativeScale := m.NativeScaleFor(cfg.Scale)
-	provider, err := normalizeProvider(string(cfg.Provider))
-	if err != nil {
-		return nil, err
+	provider := forced
+	var err error
+	if provider == "" {
+		provider, err = normalizeProvider(string(cfg.Provider))
+		if err != nil {
+			return nil, err
+		}
 	}
 	if cfg.GPU == -1 {
 		provider = ProviderCPU

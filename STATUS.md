@@ -1,6 +1,6 @@
 # Rhea-Linux — Status do port
 
-Última atualização: 2026-12-26 (v0.3.6: Recover Original Detail no Rhea/Rhea XL, medição contra o ficheiro Windows; v0.3.5: Chronos Fast, pipeline Rhea+chf num passe, otimizações e revisão; v0.3.4: AV1 SVT-AV1 10-bit com busca de CRF por VMAF; v0.3.3: pipeline de enhance com buffers reaproveitados, keepColor fundido e --fps / campo Frame rate)
+Última atualização: 2026-12-26 (sem release: provider default `auto` → TensorRT quando instalado, build local instalado; v0.3.6: Recover Original Detail no Rhea/Rhea XL, medição contra o ficheiro Windows; v0.3.5: Chronos Fast, pipeline Rhea+chf num passe, otimizações e revisão; v0.3.4: AV1 SVT-AV1 10-bit com busca de CRF por VMAF; v0.3.3: pipeline de enhance com buffers reaproveitados, keepColor fundido e --fps / campo Frame rate)
 
 ## Ambiente
 - **Host**: Linux, RTX 3070 Ti 8 GB, driver 620.85.02
@@ -32,6 +32,32 @@
 12. `gopaz devices` no Linux mostra `(NVIDIA driver (nvcuda.dll) not found)`: `cudadev_other.go` retorna `nil` e a mensagem em `main.go:342` é fixa do Windows. Só cosmético — a inferência CUDA funciona com `--provider cuda`.
 
 ## Alterações no código
+
+### Rodada 2026-12-26 (GUI lenta vs TVAI no Windows: CUDA em vez de TensorRT)
+- **Análise**: o job da GUI (upscale Rhea 1x, 749 q 630×480, 2 workers) correu com `--provider cuda`: 10:51:59 → 10:59:39 = 7 min 41 s (~0,60 s/q). O TVAI no Windows usa TensorRT. No Gopaz instalado (`~/Applications/Gopaz`): `runtime/NVIDIA/` só tinha `Compute` e `CUDA` (sem `TensorRT`), logo `hasTensorRTRuntime()` era falso, `ProviderAvailable(ProviderTensorRT)` era falso (a GUI nem listava TensorRT) e o default era `cuda` (CLI, `defaultAppConfig`, `app.js`, `defaultJobRequest`). Benchmark exclusivo (`dist/trt/results.txt`): 60 q Rhea CUDA 39,9 s vs TRT 10,0 s (~0,61 vs 0,11 s/q, ~4×); pipeline completo com TRT 155–163 s ≈ Windows 162,2 s.
+- **Instalado (sem rebuild do AppImage)**:
+  - libs TensorRT de `dist/rt/NVIDIA/TensorRT/tensorrt_libs/` (1,9 GB) copiadas para `~/Applications/Gopaz/runtime/NVIDIA/TensorRT/tensorrt_libs/`;
+  - engines em cache `rhea-v1-fgnet-fp16-480x384-4x-ox_…sm86.engine`, `chf-v3-fp16-480x384-ox_…sm86.engine` e timing cache (394 MB) copiados para `~/Applications/Gopaz/cache/tensorrt/`;
+  - `~/Applications/Gopaz/config.json`: `state.provider` `cuda` → `tensorrt` (backup `config.json.bak`); a GUI aberta (PID 42343, iniciada 10:50) só lista TensorRT depois de reiniciar.
+  - Launcher instalado com os args do job do utilizador: `--provider tensorrt` → "TensorRT session ready in 3.5s" (cache), 10 q 7,0 s / 60 q 15,7 s; `--provider cuda` 60 q falhou no encoder (`CUDA_ERROR_OUT_OF_MEMORY`) porque o job CUDA da GUI (PID 45227, teste2 AV1) ocupava 3,3 GB da GPU — não é regressão do TRT. O job teste2 (Rhea + AV1 SVT 10-bit com busca VMAF, 749 q) foi lançado às 11:04, antes da instalação das libs, com `--provider cuda`: 11:04:17 → 11:18 (≈13,7 min). Para usar TRT tem de ser relançado depois de reiniciar a GUI.
+- **Código** (default `auto` → TensorRT quando `hasTensorRTRuntime() && ProviderAvailable(ProviderTensorRT)`, senão CUDA):
+
+| Arquivo | Mudança |
+|---|---|
+| `provider.go` | `autoProvider()`; `normalizeProvider("" / "auto")` usa-o |
+| `main.go` | `--provider` default `auto` em `upscale`/`interpolate` + help |
+| `config.go` | `defaultAppConfig` → `Provider: "auto"`; `AppConfig.Schema` (=2); `loadAppConfig` migra configs antigos (sem `schema`) com provider `""`/`cuda` para `auto` e grava; escolhas explícitas (`tensorrt`, `cpu`, …) mantêm-se |
+| `jobs.go` | `defaultJobRequest`: `Provider: "auto"` |
+| `runner.go` | `LoadRunner` → `loadRunner(cfg, forced)`; se `auto` resolveu para TRT e a sessão TRT falha, tenta CUDA uma vez (warning) |
+| `serve.go` | `/api/config` lista `Auto` (id `auto`, GPUs) primeiro quando há GPU e runtime CUDA/TensorRT |
+| `web/app.js` | `state.provider: "auto"`; hint CLI omite `--provider` quando `auto` |
+| `provider_test.go`, `config_test.go`, `jobs_test.go` | `TestNormalizeProvider`/`TestProviderRuntimeDirEnv` herméticos + `auto`/`""` → TRT com runtime TRT, `cuda` explícito mantém-se; default do config `auto`; `TestAppConfigMigratesLegacyCudaToAuto`; `TestBuildJobArgsAutoProvider` |
+| `README.md`, `README_CN.md`, `ARCHITECTURE.md` | `--provider auto` (default), resolução TensorRT/CUDA |
+
+- **Verificado**: `gofmt` limpo, `CGO_ENABLED=0 go test ./...` ok, `node --check gopaz/web/app.js` ok; binário do repo sem `--provider` com o runtime instalado → "TensorRT session ready in 3.0s", 10 q 6,3 s (com GPU partilhada); `/api/config` lista `Auto` primeiro; `TestProviderRuntimeDirEnv`/`TestAppConfigMigratesLegacyCudaToAuto`/`TestBuildJobArgsAutoProvider` cobrem `auto`→TRT, migração e args do job; auditoria externa feita (migração de configs antigos, fallback auto→CUDA, teste dos args adicionados).
+- **Commit e build local**: commit `feat(provider): default to auto and pick TensorRT when installed` (código, testes, docs, este STATUS; sem push/release). AppImage reconstruído localmente (`dist/Gopaz-v0.3.6-x86_64.AppImage`, sha256 `d7909d9b…`, v0.3.6) e instalado em `~/Applications/Gopaz/Gopaz.AppImage`; backup `Gopaz.AppImage.v0.3.6` = asset publicado (`7ad3893c…`); cópia local do asset em `dist/Gopaz-v0.3.6-x86_64.AppImage.release`. `config.json` instalado: `schema: 2`, `state.provider: "auto"` (backups `config.json.bak`, `config.json.pre-auto.bak`).
+- **Verificado no instalado**: `-v` → `gopaz v0.3.6`; `/api/config` → `version: v0.3.6`, providers `auto` (1 GPU), `cpu`, `cuda`, `tensorrt`, `app.schema: 2`, `app.state.provider: auto`; `upscale` sem `--provider` → "TensorRT session ready in 2.5s" (4 q, 630×480).
+- **Pendente**: push/release (o asset v0.3.6 no GitHub não foi alterado). A GUI aberta (PID 42343, v0.3.6 antiga) pode regravar `provider: cuda` sem `schema` ao fechar; o app novo migra `cuda` → `auto` ao abrir. `Auto` na GUI requer reiniciar a janela.
 
 ### Rodada 2026-12-26 (Recover Original Detail no Rhea / Rhea XL)
 - **Investigação (TVAI)**: `Recover Original Detail` é o `blend` do `tvai_up` (0..1; slider 0–100 → 20 = 0,2): mistura linear `out = (1−w)·enhanced + w·original`; doc developer.topazlabs (Rhea `recoverOriginalDetailValue` 0.0–1.0, "Reintroduces source detail into the output"), confirmação Topaz ("blends the input into the model's output", 0% AI puro, 100% original). A tag `VIDEOAI` do ficheiro Windows tem `recover original detail at 20`; nota de versão Topaz 5.2.0.2.rhea citada na investigação: "Recover Original Details disabled for Rhea".

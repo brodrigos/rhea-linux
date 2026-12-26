@@ -39,6 +39,7 @@ func TestProviderAvailableOverride(t *testing.T) {
 // TestProviderRuntimeDirEnv checks external runtime roots via GOPAZ_RUNTIME_DIR.
 func TestProviderRuntimeDirEnv(t *testing.T) {
 	t.Setenv("GOPAZ_ORT_DLL", "")
+	t.Setenv("PATH", t.TempDir())
 	t.Chdir(t.TempDir())
 	root := t.TempDir()
 	t.Setenv("GOPAZ_RUNTIME_DIR", root)
@@ -68,6 +69,26 @@ func TestProviderRuntimeDirEnv(t *testing.T) {
 	if ProviderAvailable(ProviderDML) || ProviderAvailable(ProviderOpenVINO) {
 		t.Fatal("DML and OpenVINO should not be available from a CUDA-only root")
 	}
+	// With the TensorRT libraries installed, TensorRT becomes available and
+	// auto picks it; an explicit cuda stays CUDA.
+	trtDir := filepath.Join(root, "NVIDIA", "TensorRT", "tensorrt_libs")
+	if err := os.MkdirAll(trtDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(trtDir, "libnvinfer.so.10"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !ProviderAvailable(ProviderTensorRT) {
+		t.Fatal("TensorRT should be available from GOPAZ_RUNTIME_DIR with the TensorRT libraries")
+	}
+	for _, value := range []string{"", "auto"} {
+		if got, err := normalizeProvider(value); err != nil || got != ProviderTensorRT {
+			t.Fatalf("%q with TensorRT runtime = %q, %v", value, got, err)
+		}
+	}
+	if got, err := normalizeProvider("cuda"); err != nil || got != ProviderCUDA {
+		t.Fatalf("explicit cuda = %q, %v", got, err)
+	}
 }
 
 // TestProviderRuntimeDirs checks the modular runtime layout mapping.
@@ -96,6 +117,11 @@ func TestProviderRuntimeDirs(t *testing.T) {
 
 // TestNormalizeProvider checks provider aliases and API versions.
 func TestNormalizeProvider(t *testing.T) {
+	// Hermetic: no TensorRT runtime, so auto resolves to CUDA.
+	t.Setenv("GOPAZ_ORT_DLL", "")
+	t.Setenv("GOPAZ_RUNTIME_DIR", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	t.Chdir(t.TempDir())
 	cases := []struct {
 		value string
 		want  Provider

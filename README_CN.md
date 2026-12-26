@@ -165,7 +165,7 @@ Proteus 参数是 `--deblur`、`--denoise`、`--detail`、`--dehalo`、`--sharpe
 
 | 选项 | 说明 |
 |---|---|
-| `--provider cuda / tensorrt / dml / openvino / cpu` | 推理后端 |
+| `--provider auto / cuda / tensorrt / dml / openvino / cpu` | 推理后端；`auto`（默认）在已安装 TensorRT 时使用 TensorRT，否则使用 CUDA |
 | `--device <id>` | 设备索引，或 OpenVINO 的 `GPU.0` / `GPU.1` / `NPU` / `CPU` |
 | `--video-device sw / cuda / qsv` | 视频解码：软件、NVDEC 或 Quick Sync |
 | `--encoder <id>` | `gopaz encoders` 中的编码器，默认自动选择 |
@@ -179,6 +179,8 @@ Proteus 参数是 `--deblur`、`--denoise`、`--detail`、`--dehalo`、`--sharpe
 | `--ffmpeg`、`--ffprobe` | 指定工具路径 |
 
 `gopaz help` 里还有线程、worker、显存上限、分块重叠和音频等完整选项。
+
+`--provider auto` 在已安装 TensorRT 库时使用 TensorRT。某个模型和分块形状首次运行会构建 TensorRT 引擎，可能需要几分钟（界面会显示编译状态）；引擎缓存在 `cache/tensorrt/`。可用 `--provider cuda` 跳过构建。
 
 输出文件名默认为 `<输入名>_<模型标签>`，例如 `_prob4`、`_ghq5`、`_gcg5`、`_apo8`、`_aion1`、`_chf3`；重名时自动追加 `(N)`。
 

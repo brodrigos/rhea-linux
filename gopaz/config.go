@@ -58,6 +58,7 @@ type AppState struct {
 // AppConfig is the persistent application configuration stored in config.json
 // next to the executable.
 type AppConfig struct {
+	Schema          int      `json:"schema,omitempty"`
 	SaveState       bool     `json:"saveState"`
 	RestoreVideo    bool     `json:"restoreVideo"`
 	PreviewDuration float64  `json:"previewDuration"`
@@ -67,9 +68,14 @@ type AppConfig struct {
 
 var appCfgMu sync.Mutex
 
+// appConfigSchema is the current config layout. Schema 2 moved the default
+// provider from cuda to auto.
+const appConfigSchema = 2
+
 // defaultAppConfig returns the first-run configuration.
 func defaultAppConfig() AppConfig {
 	return AppConfig{
+		Schema:          appConfigSchema,
 		SaveState:       true,
 		RestoreVideo:    true,
 		PreviewDuration: 2,
@@ -77,7 +83,7 @@ func defaultAppConfig() AppConfig {
 		State: AppState{
 			Lang: "en", Model: "proteus", Mode: "enhance",
 			Scale: 2, Factor: 2, Params: map[string]float64{}, ModelParams: map[string]map[string]float64{},
-			Provider: "cuda", GPU: -2,
+			Provider: "auto", GPU: -2,
 			Quality: "High", RateControl: "cq", Bitrate: 20,
 			AudioCodec: "copy", AudioBitrate: 320,
 			VMAFTarget: defaultVMAFTarget, AV1Preset: defaultAV1Preset,
@@ -107,7 +113,19 @@ func loadAppConfig() AppConfig {
 	path := appConfigPath()
 	b, err := os.ReadFile(path)
 	if err == nil {
-		_ = json.Unmarshal(b, &cfg)
+		var disk AppConfig
+		_ = json.Unmarshal(b, &disk)
+		_ = json.Unmarshal(b, &cfg) // keep defaults for fields missing on disk
+		if disk.Schema < appConfigSchema {
+			// Configs saved before the auto default stored cuda as the
+			// implicit choice; move them to auto so TensorRT is used once
+			// it is installed. Explicit other providers stay as they are.
+			if p := strings.ToLower(strings.TrimSpace(cfg.State.Provider)); p == "" || p == "cuda" {
+				cfg.State.Provider = "auto"
+			}
+			cfg.Schema = appConfigSchema
+			writeAppConfigLocked(cfg)
+		}
 		return cfg
 	}
 	writeAppConfigLocked(cfg)

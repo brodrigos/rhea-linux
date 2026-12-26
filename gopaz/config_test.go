@@ -22,8 +22,51 @@ func TestAppConfigFirstRun(t *testing.T) {
 	if err := json.Unmarshal(b, &ondisk); err != nil {
 		t.Fatal(err)
 	}
-	if ondisk.State.Model != "proteus" || ondisk.State.Provider != "cuda" || ondisk.State.Lang != "en" {
+	if ondisk.State.Model != "proteus" || ondisk.State.Provider != "auto" || ondisk.State.Lang != "en" {
 		t.Fatalf("state defaults = %+v", ondisk.State)
+	}
+}
+
+// TestAppConfigMigratesLegacyCudaToAuto checks the schema-2 migration: older
+// configs with the old implicit cuda default move to auto; explicit choices
+// stay, and a migrated config keeps a later explicit cuda.
+func TestAppConfigMigratesLegacyCudaToAuto(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	t.Setenv("GOPAZ_CONFIG", path)
+	legacy := `{"saveState":true,"restoreVideo":true,"port":8765,"state":{"model":"rhea","provider":"cuda"}}`
+	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := loadAppConfig()
+	if cfg.State.Provider != "auto" || cfg.State.Model != "rhea" {
+		t.Fatalf("migrated state = %+v", cfg.State)
+	}
+	var ondisk AppConfig
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &ondisk); err != nil {
+		t.Fatal(err)
+	}
+	if ondisk.Schema != appConfigSchema || ondisk.State.Provider != "auto" {
+		t.Fatalf("migrated file = %+v", ondisk)
+	}
+	for _, keep := range []string{"tensorrt", "cpu", "openvino"} {
+		raw := `{"state":{"provider":"` + keep + `"}}`
+		if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadAppConfig().State.Provider; got != keep {
+			t.Fatalf("explicit provider %q changed to %q", keep, got)
+		}
+	}
+	migrated := `{"schema":2,"state":{"provider":"cuda"}}`
+	if err := os.WriteFile(path, []byte(migrated), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadAppConfig().State.Provider; got != "cuda" {
+		t.Fatalf("explicit cuda after migration changed to %q", got)
 	}
 }
 

@@ -206,6 +206,8 @@ ORT plugins must sit beside `onnxruntime.dll`; CUDA and TensorRT plugins therefo
 
 Backends and models are optional. `ProviderAvailable` and `Model.Available` filter `/api/config` and `gopaz models` using existing runtime directories and model files. Each task is a separate process and loads one ORT runtime; its runtime directories are added to `PATH`.
 
+The default provider is `auto`: `normalizeProvider` resolves it to TensorRT when `hasTensorRTRuntime()` and `ProviderAvailable(ProviderTensorRT)` are true, and to CUDA otherwise. `/api/config` lists it as `Auto` (id `auto`) first when a CUDA/TensorRT runtime and a GPU are present; explicit `cuda`, `tensorrt`, `dml`, `openvino` and `cpu` keep their meaning. If an `auto` run resolved to TensorRT and the TensorRT session fails, `LoadRunner` retries once with CUDA and logs a warning. Configs written before schema 2 that stored `cuda` are migrated to `auto` by `loadAppConfig`; other explicit providers stay.
+
 The cache root defaults to `cache/` beside the executable. `GOPAZ_CACHE_DIR` overrides it; an unwritable executable directory falls back to the user cache directory. Deleting the cache rebuilds TensorRT engines and OpenVINO blobs.
 
 A new TensorRT model/shape builds an engine, and a new OpenVINO model compiles, on first use; both can take minutes. Later runs reuse the cache. Logs report build and ready times.

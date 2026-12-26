@@ -416,7 +416,7 @@ const state = {
   input: null,
   mode: "enhance",
   model: "proteus",
-  provider: "cuda",
+  provider: "auto",
   device: "",
   videoDevice: "sw",
   encoder: "",
@@ -1276,7 +1276,7 @@ function renderCliHint() {
   }
   const outFPS = numberFrom("#fpsInput");
   if (outFPS > 0) parts.push(`--fps ${outFPS}`);
-  if (state.provider !== "cuda") parts.push(`--provider ${state.provider}`);
+  if (state.provider !== "auto") parts.push(`--provider ${state.provider}`);
   if (state.device) parts.push(`--device ${state.device}`);
   if (state.videoDevice && state.videoDevice !== "sw") parts.push(`--video-device ${state.videoDevice}`);
   const line = parts.join(" ");

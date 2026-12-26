@@ -103,6 +103,27 @@ func TestBuildJobArgsFPS(t *testing.T) {
 	}
 }
 
+// TestBuildJobArgsAutoProvider checks that GUI jobs use the auto provider by
+// default and pass it to the CLI.
+func TestBuildJobArgsAutoProvider(t *testing.T) {
+	m := ModelRegistry()["rhea"]
+	e, err := GetEncoder("h264-main-sw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := &jobPlan{Mode: "enhance", Model: m, Encoder: e}
+	req := defaultJobRequest()
+	if req.Provider != "auto" {
+		t.Fatalf("default job provider = %q", req.Provider)
+	}
+	req.Params = map[string]float64{}
+	args := buildJobArgs(&req, plan)
+	i := slices.Index(args, "--provider")
+	if i < 0 || i+1 >= len(args) || args[i+1] != "auto" {
+		t.Fatalf("args missing --provider auto: %v", args)
+	}
+}
+
 func TestBuildJobArgsRheaRecoverOriginalDetail(t *testing.T) {
 	m := ModelRegistry()["rhea"]
 	e, err := GetEncoder("h264-main-sw")

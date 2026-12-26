@@ -18,11 +18,21 @@ const (
 	ProviderOpenVINO Provider = "openvino"
 )
 
+// autoProvider resolves the automatic provider: TensorRT when both the
+// TensorRT libraries and the ONNX Runtime TensorRT provider are installed,
+// else CUDA.
+func autoProvider() Provider {
+	if hasTensorRTRuntime() && ProviderAvailable(ProviderTensorRT) {
+		return ProviderTensorRT
+	}
+	return ProviderCUDA
+}
+
 // normalizeProvider validates a provider name and resolves auto.
 func normalizeProvider(value string) (Provider, error) {
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "", "auto":
-		return ProviderCUDA, nil
+		return autoProvider(), nil
 	case "cpu":
 		return ProviderCPU, nil
 	case "cuda":

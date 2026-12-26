@@ -169,7 +169,7 @@ Common options:
 
 | Option | Description |
 |---|---|
-| `--provider cuda / tensorrt / dml / openvino / cpu` | Inference backend |
+| `--provider auto / cuda / tensorrt / dml / openvino / cpu` | Inference backend; `auto` (default) uses TensorRT when it is installed, else CUDA |
 | `--device <id>` | Device index, or OpenVINO `GPU.0` / `GPU.1` / `NPU` / `CPU` |
 | `--video-device sw / cuda / qsv` | Video decoder: software, NVDEC or Quick Sync |
 | `--encoder <id>` | Encoder from `gopaz encoders`; auto by default |
@@ -183,6 +183,8 @@ Common options:
 | `--ffmpeg`, `--ffprobe` | Override tool paths |
 
 Run `gopaz help` for the full list, including threads, workers, VRAM limits, tiling overlap and audio options.
+
+With `--provider auto`, TensorRT is used when its libraries are installed. The first run of a model and tile shape builds a TensorRT engine, which can take minutes (the GUI shows a compile state). Engines are cached in `cache/tensorrt/`. Use `--provider cuda` to skip the build.
 
 Output files are named `<input>_<model tag>` by default, for example `_prob4`, `_ghq5`, `_gcg5`, `_apo8`, `_aion1` or `_chf3`. Existing files get a `(N)` suffix.
 

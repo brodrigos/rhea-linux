@@ -70,7 +70,7 @@ func defaultJobRequest() jobRequest {
 		Mode: "enhance", Model: "proteus", Scale: 2, Factor: 2,
 		Encoder: "", Quality: "High", RateControl: "cq",
 		VMAFTarget: defaultVMAFTarget, AV1Preset: defaultAV1Preset,
-		AudioCodec: "copy", GPU: -2, Provider: "cuda", KColor: true, SceneThreshold: 6.5,
+		AudioCodec: "copy", GPU: -2, Provider: "auto", KColor: true, SceneThreshold: 6.5,
 		StartFrame: -1, EndFrame: -1, Sensitivity: 10, RDT: -1,
 	}
 }

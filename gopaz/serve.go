@@ -311,6 +311,11 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 		out.GPUs = dml
 	}
 	out.Providers = nil
+	// Auto picks TensorRT when it is installed, else CUDA. Offer it wherever
+	// a CUDA/TensorRT runtime can drive a detected GPU.
+	if len(gpus) > 0 && (ProviderAvailable(ProviderCUDA) || ProviderAvailable(ProviderTensorRT)) {
+		out.Providers = append(out.Providers, providerInfo{ID: "auto", Display: "Auto", Devices: gpus})
+	}
 	avail := map[string]Provider{
 		"cpu": ProviderCPU, "cuda": ProviderCUDA, "tensorrt": ProviderTensorRT,
 		"dml": ProviderDML, "openvino": ProviderOpenVINO,
