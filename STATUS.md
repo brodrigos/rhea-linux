@@ -36,6 +36,8 @@
 ### Rodada 2026-12-26 (Retry na fila: tentar de novo itens com erro ou cancelados)
 - **Pedido**: itens com erro ou cancelados só podiam ser removidos e adicionados de novo; adicionar um botão para tentar de novo esses itens, reutilizando o snapshot guardado.
 - **Versão v0.3.9**: a versão sobe para `v0.3.9` (`gopaz/main.go`, fallback do `packaging/build-appimage.sh`, README/README_CN com `Gopaz-v0.3.9-x86_64.AppImage`) para o asset publicado incluir o Retry na fila, além dos presets e da fila.
+- **Commits**: `9dc78f2` `feat(gui): add Retry button for failed and cancelled queue items` (Retry + docs + STATUS); `67eae7a` `chore(release): bump version to v0.3.9`; `docs(status): record v0.3.9 release` (este registo).
+- **Release v0.3.9**: publicado com `packaging/release.sh --notes-file` (rc=0; `go test ./...` ok; `main` e tag `v0.3.9` em `67eae7a` enviados para `origin`; release criada; `Gopaz-v0.3.9-x86_64.AppImage` 182.069.752 bytes, sha256 `63c62e0be3c89f47a54229c9289a9eeeb9988a9afa9b77c620df7ff670186814`, verificada `uploaded` com digest igual): https://github.com/brodrigos/rhea-linux/releases/tag/v0.3.9 (release v0.3.8 e asset `eec4a449…` intactos). Asset conferido localmente: `-v` → `gopaz v0.3.9`; extraído e servido com config novo → `version: v0.3.9`, providers `auto`/`cpu`/`cuda`/`tensorrt`, `/` com `presetSelect`, `tabQueue`, `queuePanel`, `queueStartButton` e `addQueueButton` antes de `startButton`; `/app.js` com `retryQueueItem` e `isRetryable`.
 - **Código** (só frontend; servidor inalterado):
 
 | Arquivo | Mudança |
