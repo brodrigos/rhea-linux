@@ -208,6 +208,9 @@ const I18N = {
     "queue.summary": "Queue finished: {done} done, {failed} failed",
     "queue.stopped": "Queue stopped: {done} done, {failed} failed",
     "queue.remove": "Remove from queue",
+    "queue.retry": "Retry",
+    "queue.retryHint": "Try again with the saved settings",
+    "queue.queued": "Queued again: {name}",
   },
   zh: {
     "status.ready": "就绪",
@@ -415,6 +418,9 @@ const I18N = {
     "queue.summary": "队列完成：成功 {done} 个，失败 {failed} 个",
     "queue.stopped": "队列已停止：成功 {done} 个，失败 {failed} 个",
     "queue.remove": "从队列移除",
+    "queue.retry": "重试",
+    "queue.retryHint": "使用保存的设置重试",
+    "queue.queued": "已重新加入队列：{name}",
   },
 };
 
@@ -2519,6 +2525,11 @@ function queueStatusText(item) {
   }
 }
 
+// isRetryable reports whether a queue item can be tried again.
+function isRetryable(item) {
+  return item.status === "error" || item.status === "cancelled";
+}
+
 // queueItemSummary describes the settings snapshot of one queue item.
 function queueItemSummary(req) {
   const model = state.config && state.config.models.find((m) => m.key === req.model);
@@ -2544,15 +2555,16 @@ function updateQueueControls() {
   if (summary) {
     summary.textContent = state.queue.length === 0 ? "" : pending > 0 ? updateText("queue.count", { n: pending }) : t("queue.allFinished");
   }
+  const retrying = state.queue.some((it) => it.retrying);
   const start = $("#queueStartButton");
   if (start) {
     start.hidden = state.queueRunning;
-    start.disabled = state.queueRunning || state.busy || !state.queue.some((it) => it.status === "queued");
+    start.disabled = state.queueRunning || state.busy || retrying || !state.queue.some((it) => it.status === "queued");
   }
   const stop = $("#queueStopButton");
   if (stop) stop.hidden = !state.queueRunning;
   const clear = $("#queueClearButton");
-  if (clear) clear.disabled = !state.queue.some((it) => it.status === "done" || it.status === "error" || it.status === "cancelled");
+  if (clear) clear.disabled = retrying || !state.queue.some((it) => it.status === "done" || it.status === "error" || it.status === "cancelled");
   const add = $("#addQueueButton");
   if (add) add.disabled = !state.input || state.busy;
   const empty = $("#queueEmpty");
@@ -2610,6 +2622,20 @@ function renderQueue() {
 
     main.append(name, meta, target, line, bar);
 
+    const actions = document.createElement("div");
+    actions.className = "queue-item-actions";
+    if (isRetryable(item)) {
+      const retry = document.createElement("button");
+      retry.className = "queue-retry";
+      retry.type = "button";
+      retry.dataset.action = "retry";
+      retry.textContent = item.retrying ? "…" : t("queue.retry");
+      retry.title = t("queue.retryHint");
+      retry.setAttribute("aria-label", `${t("queue.retry")}: ${item.name}`);
+      retry.disabled = !!item.retrying;
+      actions.append(retry);
+    }
+
     const remove = document.createElement("button");
     remove.className = "queue-remove";
     remove.type = "button";
@@ -2617,9 +2643,10 @@ function renderQueue() {
     remove.textContent = "×";
     remove.title = t("queue.remove");
     remove.setAttribute("aria-label", `${t("queue.remove")}: ${item.name}`);
-    remove.disabled = item.status === "running";
+    remove.disabled = item.status === "running" || !!item.retrying;
+    actions.append(remove);
 
-    row.append(dot, main, remove);
+    row.append(dot, main, actions);
     list.append(row);
   }
   updateQueueControls();
@@ -2705,6 +2732,41 @@ function removeQueueItem(id) {
 function clearFinishedQueue() {
   state.queue = state.queue.filter((it) => it.status === "queued" || it.status === "running");
   renderQueue();
+}
+
+// retryQueueItem validates a failed or cancelled item snapshot again and puts
+// it back in the queue; when nothing is running it starts the queue at once.
+async function retryQueueItem(id) {
+  const item = state.queue.find((it) => it.id === id);
+  if (!item || !isRetryable(item) || item.retrying) return;
+  if (state.busy) {
+    toast(t("toast.taskRunning"), true);
+    return;
+  }
+  item.retrying = true;
+  renderQueue();
+  try {
+    const res = await postJSON("/api/preview-output", item.request);
+    if (!state.queue.includes(item)) return;
+    item.outputName = res.name || item.outputName;
+    item.status = "queued";
+    item.pct = 0;
+    item.error = "";
+    item.output = "";
+    item.retrying = false;
+    renderQueue();
+    toast(updateText("queue.queued", { name: item.name }));
+  } catch (err) {
+    if (!state.queue.includes(item)) return;
+    item.retrying = false;
+    item.status = "error";
+    item.error = err.message || t("task.failed");
+    item.pct = 0;
+    renderQueue();
+    toast(item.error, true);
+    return;
+  }
+  await startQueue();
 }
 
 // createQueueJob posts the next job, retrying briefly while the server clears
@@ -2949,10 +3011,12 @@ function bindEvents() {
   $("#queueStopButton").addEventListener("click", stopQueue);
   $("#queueClearButton").addEventListener("click", clearFinishedQueue);
   $("#queueList").addEventListener("click", (event) => {
-    const btn = event.target.closest(".queue-remove");
+    const btn = event.target.closest(".queue-retry, .queue-remove");
     if (!btn) return;
     const row = btn.closest(".queue-item");
-    if (row) removeQueueItem(row.dataset.id);
+    if (!row) return;
+    if (btn.classList.contains("queue-retry")) retryQueueItem(row.dataset.id);
+    else removeQueueItem(row.dataset.id);
   });
 
   document.addEventListener("change", onUserEdit, true);

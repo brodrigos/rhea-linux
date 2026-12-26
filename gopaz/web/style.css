@@ -888,6 +888,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .queue-head .text-button:disabled,
+.queue-retry:disabled,
 .queue-remove:disabled {
   opacity: 0.35;
   text-decoration: none;
@@ -1053,6 +1054,30 @@ input[type="range"]::-moz-range-thumb {
 .queue-remove:hover:not(:disabled) {
   background: var(--red-soft);
   color: var(--red);
+}
+
+.queue-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.queue-retry {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.queue-retry:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .queue-actions {
