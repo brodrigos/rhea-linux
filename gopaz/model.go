@@ -18,6 +18,10 @@ const (
 // DefaultBlockOverlap is the fallback block overlap when a model declares none.
 const DefaultBlockOverlap = 48
 
+// RecoverOriginalDetailKey is the Rhea post-process control that blends the
+// input frame into the enhanced output, like Topaz "Recover Original Detail".
+const RecoverOriginalDetailKey = "recover-original-detail"
+
 // Param describes one tunable parameter's position and range in the params tensor.
 type Param struct {
 	// Key is the CLI name, for example "denoise".
@@ -97,8 +101,10 @@ func proteusParams() []Param {
 	}
 }
 
-// rheaParams returns the six Rhea dimensions in tensor order.
-// Rhea shares the Proteus parameter layout; only the ranges differ.
+// rheaParams returns the six Rhea dimensions in tensor order plus the
+// post-process recover-original-detail blend, which is not packed into the
+// params tensor (Tensor -1). Rhea shares the Proteus parameter layout; only
+// the ranges differ.
 func rheaParams() []Param {
 	return []Param{
 		{Key: "deblur", Tensor: 0, GUIName: "Anti-Alias/Deblur", Min: -1, Max: 1},
@@ -107,6 +113,10 @@ func rheaParams() []Param {
 		{Key: "dehalo", Tensor: 3, GUIName: "Dehalo", Min: 0, Max: 1},
 		{Key: "sharpen", Tensor: 4, GUIName: "Sharpen", Min: 0, Max: 1},
 		{Key: "fix-compression", Tensor: 5, GUIName: "Fix Compression", Min: 0, Max: 1},
+		// Mixes the original frame into the Rhea output (Topaz tvai_up
+		// blend, 0..1). TVAI's Rhea default is 20, which is 20% of the
+		// input frame.
+		{Key: RecoverOriginalDetailKey, Tensor: -1, GUIName: "Recover Original Detail", Min: 0, Max: 1},
 	}
 }
 
@@ -334,6 +344,21 @@ func (m *Model) HasParam(key string) bool {
 		}
 	}
 	return false
+}
+
+// tensorParamSlots returns the number of floats in the model's params tensor.
+// Parameters with Tensor < 0 are post-process controls and use no slot.
+func tensorParamSlots(m *Model) int {
+	n := 0
+	for _, p := range m.Params {
+		if p.Tensor >= 0 && p.Tensor+1 > n {
+			n = p.Tensor + 1
+		}
+	}
+	if n <= 0 {
+		n = 6
+	}
+	return n
 }
 
 // BlockOverlapOrDefault returns the model's block overlap or the default.

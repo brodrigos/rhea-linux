@@ -202,6 +202,61 @@ func TestBlendTileOutputMatchesReference(t *testing.T) {
 	}
 }
 
+// TestBlendOriginalDetailInto checks the recover-original-detail byte blend.
+func TestBlendOriginalDetailInto(t *testing.T) {
+	orig := NewFrame(1, 1)
+	orig.Data[0], orig.Data[1], orig.Data[2] = 0, 1, 128.0/255.0
+	out := []byte{100, 0, 200}
+	blendOriginalDetailInto(out, orig, 0.2)
+	if want := []byte{80, 51, 186}; !bytes.Equal(out, want) {
+		t.Fatalf("blend 0.2 = %v, want %v", out, want)
+	}
+	out = []byte{10, 20, 30}
+	blendOriginalDetailInto(out, orig, 0)
+	if want := []byte{10, 20, 30}; !bytes.Equal(out, want) {
+		t.Fatalf("blend 0 = %v, want %v", out, want)
+	}
+	blendOriginalDetailInto(out, orig, 1)
+	if want := []byte{0, 255, 128}; !bytes.Equal(out, want) {
+		t.Fatalf("blend 1 = %v, want %v", out, want)
+	}
+	blendOriginalDetailInto(out, orig, 2)
+	if want := []byte{0, 255, 128}; !bytes.Equal(out, want) {
+		t.Fatalf("blend >1 = %v, want %v", out, want)
+	}
+}
+
+// TestFinishFrameRecoverOriginalDetail checks that the pipeline mixes the
+// input frame into the enhanced output only when the Rhea control is set.
+func TestFinishFrameRecoverOriginalDetail(t *testing.T) {
+	const w, h = 16, 12
+	center := testFramePattern(w, h, 3)
+	raw := testFramePattern(w, h, 7)
+	levels := map[float64]float64{0: 0, 20: 0.2, 100: 1}
+	for percent, weight := range levels {
+		r := rheaTestRunner(w, h, 1, true)
+		r.enhPlan = newEnhancePlan(w, h, w, h, 1, 0)
+		if percent > 0 {
+			r.cfg.Params = map[string]float64{RecoverOriginalDetailKey: percent}
+		}
+		pipe := newEnhancePipeline(r, w, h)
+		if pipe.detail != weight {
+			t.Fatalf("%v%%: detail weight = %v, want %v", percent, pipe.detail, weight)
+		}
+		got := pipe.finishFrame(center, raw, false)
+		want := append([]byte(nil), raw.ToRGB24()...)
+		if weight > 0 {
+			blendOriginalDetailInto(want, center, weight)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("%v%%: output bytes differ from expected blend", percent)
+		}
+	}
+	if got := recoverOriginalDetailWeight(ModelRegistry()["proteus"], map[string]float64{RecoverOriginalDetailKey: 20}); got != 0 {
+		t.Fatalf("proteus weight = %v, want 0", got)
+	}
+}
+
 // TestEnhancePipelineMultiWorker checks that two workers produce the same
 // output as one worker when tiles do not overlap, covering concurrent scratch
 // use and the pipeline under the race detector.

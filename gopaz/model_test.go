@@ -186,6 +186,39 @@ func TestProteusParamRanges(t *testing.T) {
 	}
 }
 
+// TestRheaRecoverOriginalDetail checks the Rhea post-process blend control:
+// it is declared for Rhea and Rhea XL only, outside the params tensor.
+func TestRheaRecoverOriginalDetail(t *testing.T) {
+	for _, key := range []string{"rhea", "rhea-xl"} {
+		m := ModelRegistry()[key]
+		if !m.HasParam(RecoverOriginalDetailKey) {
+			t.Fatalf("%s missing %s", key, RecoverOriginalDetailKey)
+		}
+		for _, p := range m.Params {
+			if p.Key != RecoverOriginalDetailKey {
+				continue
+			}
+			if p.Tensor != -1 || p.Min != 0 || p.Max != 1 {
+				t.Fatalf("%s %s = tensor %d range %v..%v, want -1 0..1", key, p.Key, p.Tensor, p.Min, p.Max)
+			}
+		}
+		if got := tensorParamSlots(m); got != 6 {
+			t.Fatalf("%s tensor slots = %d, want 6", key, got)
+		}
+	}
+	for _, key := range []string{"proteus", "gaia", "nyx", "nyx-fast"} {
+		if ModelRegistry()[key].HasParam(RecoverOriginalDetailKey) {
+			t.Fatalf("%s should not have %s", key, RecoverOriginalDetailKey)
+		}
+	}
+	if got := tensorParamSlots(ModelRegistry()["proteus"]); got != 6 {
+		t.Fatalf("proteus tensor slots = %d, want 6", got)
+	}
+	if got := tensorParamSlots(ModelRegistry()["gaia"]); got != 6 {
+		t.Fatalf("gaia tensor slots = %d, want 6", got)
+	}
+}
+
 // TestNyxParamRanges checks that every Nyx parameter matches the Topaz filter range.
 func TestNyxParamRanges(t *testing.T) {
 	for _, key := range []string{"nyx", "nyx-fast"} {

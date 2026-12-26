@@ -127,6 +127,8 @@ Proteus parameters always use this order:
 
 CLI and Topaz sliders use -100..100; values are divided by 100 and clamped to `[-1,1]`. Topaz default is 0. `default: 0.5` in model JSON is metadata, not a runtime default. All six parameters accept negative values. Nyx and Nyx Fast use the same six keys and tensor order with Topaz labels Anti-Alias/Deblur, Reduce Noise, Reduce Large Grain, Dehalo, Sharpen and Fix Compression; the Topaz `tvai_up` filter confirms -1..1 for all six.
 
+Rhea and Rhea XL add one post-process control that is not in the params tensor (`Tensor: -1` in the model registry): `recover-original-detail` (Topaz Recover Original Detail, `tvai_up` `blend` 0..1; CLI/UI 0..100, default 0; Topaz Rhea default 20). In `enhancePipeline.finishFrame`, after the model output is resized to the output size and keepColor is applied, the input (center) frame is resized to the output size with the same Lanczos-3 resampler and blended per RGB byte: `out = round((1-w)*enhanced + w*original)` with `w = value/100`, before padding. It works in `upscale` and in `interpolate --enhance rhea` (or `rhea-xl`); `--auto` does not change it. `tensorParamSlots` keeps the params tensor at six floats, so the control never reaches the ONNX graph.
+
 Parameters with different semantics:
 
 | Parameter | Topaz | Gopaz |

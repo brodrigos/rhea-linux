@@ -134,14 +134,32 @@ type enhancePipeline struct {
 
 	outFrame *Frame
 	rs       *resampler
+
+	// detail is the recover-original-detail blend weight in [0,1].
+	detail    float64
+	origFrame *Frame
+	origRS    *resampler
 }
 
 // newEnhancePipeline creates the per-job pipeline state for an output size.
 func newEnhancePipeline(r *Runner, outW, outH int) *enhancePipeline {
+	var detail float64
+	if r != nil && r.cfg.Model != nil {
+		detail = recoverOriginalDetailWeight(r.cfg.Model, r.cfg.Params)
+	}
 	return &enhancePipeline{
 		r: r, p: r.enhPlan, outW: outW, outH: outH,
-		rgbPool: newRGBBufferPool(2),
+		rgbPool: newRGBBufferPool(2), detail: detail,
 	}
+}
+
+// recoverOriginalDetailWeight returns the 0..1 share of the original frame
+// mixed into the enhanced output; 0 disables the blend.
+func recoverOriginalDetailWeight(m *Model, params map[string]float64) float64 {
+	if m == nil || !m.HasParam(RecoverOriginalDetailKey) {
+		return 0
+	}
+	return clampFloat(params[RecoverOriginalDetailKey]/100.0, 0, 1)
 }
 
 // ensureWorkerScratch makes sure persistent scratch sets exist for nw workers.
@@ -251,7 +269,52 @@ func (e *enhancePipeline) finishFrame(center, rawFrame *Frame, keepColor bool) [
 	} else {
 		frame.ToRGB24Into(out)
 	}
+	if e.detail > 0 && center != nil {
+		e.blendOriginal(out, center)
+	}
 	return out
+}
+
+// blendOriginal mixes the configured share of the upscaled input frame into
+// the enhanced RGB24 output. The resampler and destination frame are reused
+// across frames.
+func (e *enhancePipeline) blendOriginal(out []byte, center *Frame) {
+	if e.origFrame == nil || e.origFrame.W != e.outW || e.origFrame.H != e.outH {
+		e.origFrame = NewFrame(e.outW, e.outH)
+	}
+	if e.origRS == nil || e.origRS.srcW != center.W || e.origRS.srcH != center.H || e.origRS.dstW != e.outW || e.origRS.dstH != e.outH {
+		e.origRS = newResampler(center.W, center.H, e.outW, e.outH)
+	}
+	e.origRS.resizeInto(e.origFrame, center)
+	blendOriginalDetailInto(out, e.origFrame, e.detail)
+}
+
+// blendOriginalDetailInto mixes weight of orig into the RGB24 bytes out:
+// out = round((1-weight)*out + weight*orig). orig has the output size and
+// values in [0,1]; weight is clamped to [0,1].
+func blendOriginalDetailInto(out []byte, orig *Frame, weight float64) {
+	if orig == nil || orig.W <= 0 || orig.H <= 0 || weight <= 0 {
+		return
+	}
+	w := float32(weight)
+	if w > 1 {
+		w = 1
+	}
+	keep := 1 - w
+	rowBytes := orig.W * 3
+	parallelRows(orig.H, func(s, e int) {
+		for y := s; y < e; y++ {
+			base := y * rowBytes
+			if base+rowBytes > len(out) {
+				break
+			}
+			for x := 0; x < rowBytes; x++ {
+				i := base + x
+				v := keep*float32(out[i]) + w*float32(toByte(orig.Data[i]))
+				out[i] = byte(v + 0.5)
+			}
+		}
+	})
 }
 
 // resizeFrame scales rawFrame to the pipeline output size using cached taps

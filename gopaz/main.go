@@ -12,7 +12,7 @@ import (
 )
 
 // version is the CLI version.
-const version = "v0.3.5"
+const version = "v0.3.6"
 
 // globalFlagAction classifies global help and version flags anywhere in the CLI args.
 func globalFlagAction(args []string) string {
@@ -130,6 +130,7 @@ func usage() {
 	helpOption("--sharpen", "Sharpen")
 	helpOption("--fix-compression", "Fix compression artifacts")
 	helpOption("--deblur", "Deblur")
+	helpOption("--recover-original-detail", "Rhea/Rhea XL: blend original frame into output, 0-100 (default 0; TVAI default 20)")
 	fmt.Println()
 	helpHeader("Interpolation parameters:")
 	helpOption("--factor <N>", "Slow motion factor 2,3,4,6,8,10,12,16; source FPS is kept and duration becomes N times")
@@ -184,6 +185,8 @@ type enhanceFlags struct {
 	dehalo         *float64
 	sharpen        *float64
 	fixComp        *float64
+
+	recoverOriginalDetail *float64
 }
 
 // addEnhanceFlags registers the enhancement model flags on fs.
@@ -198,7 +201,17 @@ func addEnhanceFlags(fs *flag.FlagSet) enhanceFlags {
 		dehalo:         fs.Float64("dehalo", 0, "enhancement remove halos"),
 		sharpen:        fs.Float64("sharpen", 0, "enhancement sharpen"),
 		fixComp:        fs.Float64("fix-compression", 0, "enhancement fix compression artifacts"),
+
+		recoverOriginalDetail: fs.Float64(RecoverOriginalDetailKey, 0, "blend original frame into the enhanced output, 0-100 (Rhea, Rhea XL)"),
 	}
+}
+
+// validate checks the shared enhancement flag ranges.
+func (f enhanceFlags) validate() error {
+	if v := *f.recoverOriginalDetail; v < 0 || v > 100 {
+		return fmt.Errorf("--%s must be between 0 and 100", RecoverOriginalDetailKey)
+	}
+	return nil
 }
 
 // params returns the parameter map with only the keys the model uses.
@@ -206,6 +219,7 @@ func (f enhanceFlags) params(m *Model) map[string]float64 {
 	params := map[string]float64{
 		"denoise": *f.denoise, "detail": *f.detail, "dehalo": *f.dehalo,
 		"sharpen": *f.sharpen, "fix-compression": *f.fixComp, "deblur": *f.deblur,
+		RecoverOriginalDetailKey: *f.recoverOriginalDetail,
 	}
 	for k := range params {
 		if !m.HasParam(k) {
@@ -247,6 +261,9 @@ func cmdUpscale(args []string) error {
 	audioBitrate := fs.Int("audio-bitrate", 0, "audio bitrate in kbps")
 	ef := addEnhanceFlags(fs)
 	fs.Parse(args)
+	if err := ef.validate(); err != nil {
+		return err
+	}
 
 	if *in == "" || *out == "" {
 		return fmt.Errorf("-i and -o are required")
@@ -316,6 +333,9 @@ func cmdInterpolate(args []string) error {
 	height := fs.Int("height", 0, "output height after enhancement")
 	ef := addEnhanceFlags(fs)
 	fs.Parse(args)
+	if err := ef.validate(); err != nil {
+		return err
+	}
 	if *in == "" || *out == "" {
 		return fmt.Errorf("-i and -o are required")
 	}

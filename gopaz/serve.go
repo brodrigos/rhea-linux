@@ -45,8 +45,11 @@ type modelInfo struct {
 }
 
 type paramInfo struct {
-	Key     string `json:"key"`
-	GUIName string `json:"guiName"`
+	Key     string  `json:"key"`
+	GUIName string  `json:"guiName"`
+	Tensor  int     `json:"tensor"`
+	Min     float64 `json:"min"`
+	Max     float64 `json:"max"`
 }
 
 type encoderInfo struct {
@@ -285,7 +288,7 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		item := modelInfo{Key: m.Key, Display: m.Display, Kind: kind, Scales: m.Scales, NPUUnsupported: m.NPUUnsupported, SupportsAuto: m.AutoFile != ""}
 		for _, p := range m.Params {
-			item.Params = append(item.Params, paramInfo{Key: p.Key, GUIName: p.GUIName})
+			item.Params = append(item.Params, paramInfo{Key: p.Key, GUIName: p.GUIName, Tensor: p.Tensor, Min: p.Min, Max: p.Max})
 		}
 		out.Models = append(out.Models, item)
 	}

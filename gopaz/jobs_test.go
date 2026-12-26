@@ -103,6 +103,25 @@ func TestBuildJobArgsFPS(t *testing.T) {
 	}
 }
 
+func TestBuildJobArgsRheaRecoverOriginalDetail(t *testing.T) {
+	m := ModelRegistry()["rhea"]
+	e, err := GetEncoder("h264-main-sw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := &jobPlan{Mode: "enhance", Model: m, Encoder: e}
+	req := defaultJobRequest()
+	req.Model = "rhea"
+	req.Encoder = e.ID
+	req.Container = "mp4"
+	req.Params = map[string]float64{RecoverOriginalDetailKey: 20}
+	args := buildJobArgs(&req, plan)
+	i := slices.Index(args, "--"+RecoverOriginalDetailKey)
+	if i < 0 || i+1 >= len(args) || args[i+1] != "20" {
+		t.Fatalf("args missing --%s 20: %v", RecoverOriginalDetailKey, args)
+	}
+}
+
 func TestBuildJobArgsVMAF(t *testing.T) {
 	m := ModelRegistry()["proteus"]
 	e, err := GetEncoder("av1-svt-10bit")

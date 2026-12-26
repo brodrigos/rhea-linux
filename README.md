@@ -34,8 +34,8 @@ Gopaz runs Topaz Video AI models locally on Windows. The core is pure Go: no cgo
 | Gaia-CG | Enhance | 1x / 2x / 4x | Computer-generated content |
 | Nyx | Enhance | 1x / 2x | Six parameters plus Auto, strong noise and grain removal |
 | Nyx Fast | Enhance | 1x | Faster Nyx variant |
-| Rhea | Enhance | 1x / 2x / 4x | Temporal (3 frames), six parameters, prap auto, keep-color; native 4x, Lanczos resize for 1x/2x (fork) |
-| Rhea XL | Enhance | 1x / 2x / 4x | Larger Rhea variant; native 4x, Lanczos resize for 1x/2x (fork) |
+| Rhea | Enhance | 1x / 2x / 4x | Temporal (3 frames), six parameters + Recover Original Detail, prap auto, keep-color; native 4x, Lanczos resize for 1x/2x (fork) |
+| Rhea XL | Enhance | 1x / 2x / 4x | Larger Rhea variant, six parameters + Recover Original Detail; native 4x, Lanczos resize for 1x/2x (fork) |
 | Apollo | Interpolate | 2x–16x | Up to 8 subframes per inference |
 | Aion | Interpolate | 2x–16x | 16 subframes, two-stage inference |
 | Chronos Fast | Interpolate | 2x–16x | Two frames plus time t per inference; one intermediate frame each step |
@@ -46,11 +46,11 @@ Gopaz implements these ten models. Other Topaz models such as Iris, Theia and Ar
 
 ### Linux AppImage (fork)
 
-Download `Gopaz-v0.3.5-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
+Download `Gopaz-v0.3.6-x86_64.AppImage` from this fork's [Releases](https://github.com/brodrigos/rhea-linux/releases/latest):
 
 ```bash
-chmod +x Gopaz-v0.3.5-x86_64.AppImage
-./Gopaz-v0.3.5-x86_64.AppImage
+chmod +x Gopaz-v0.3.6-x86_64.AppImage
+./Gopaz-v0.3.6-x86_64.AppImage
 ```
 
 It opens a native desktop window (GTK3 + WebKit2GTK), not a browser. The AppImage bundles ffmpeg, GStreamer plugins, WebKitGTK libraries and helper processes (the patched `libwebkit2gtk` loads them from `/tmp/.gopaz-webkit-4.1`, a symlink to the bundled directory), schemas, icons and a CPU ONNX Runtime. It requires an X11/Wayland desktop with the usual base libraries (glibc, libstdc++, X11/Wayland, GL, fontconfig are not bundled) and **glibc 2.44 or newer** (built and tested on Arch Linux). Models are not bundled (Topaz license): place them in `~/.local/share/Gopaz/models`, `~/Applications/Gopaz/models`, `$PWD/models` or set `GOPAZ_MODEL_DIR`. CUDA is optional: an external runtime (`NVIDIA/CUDA`, `NVIDIA/Compute`) in `~/.local/share/Gopaz/runtime`, `~/Applications/Gopaz/runtime`, `$PWD/runtime` or `GOPAZ_RUNTIME_DIR` is detected automatically; without one the bundled CPU runtime is used.
@@ -161,7 +161,7 @@ gopaz upscale -i input.mp4 -o output.mkv --model rhea --scale 2 --encoder av1-sv
 gopaz interpolate -i input.mp4 -o output.mp4 --model aion --factor 4 --sensitivity 65
 ```
 
-Rhea and Rhea XL accept `--scale 1`, `2` or `4`; they always run at their native 4x and resize the result with Lanczos-3 for 1x and 2x.
+Rhea and Rhea XL accept `--scale 1`, `2` or `4`; they always run at their native 4x and resize the result with Lanczos-3 for 1x and 2x. They also accept `--recover-original-detail <0-100>` (default 0): it mixes that percentage of the original input frame into the enhanced output, like Topaz's Recover Original Detail (`tvai_up` `blend`, 0..1). Topaz's Rhea default is 20. `--auto` does not change it. It works in `upscale` and in `interpolate --enhance rhea` or `--enhance rhea-xl`.
 
 Proteus parameters are `--deblur`, `--denoise`, `--detail`, `--dehalo`, `--sharpen` and `--fix-compression`, each ranging from -100 to 100. `--auto` lets the parameter model choose them per frame; manual values are ignored. Interpolation uses `--factor`, `--sensitivity` and `--rdt`.
 

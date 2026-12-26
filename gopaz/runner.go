@@ -450,10 +450,7 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 	if sceneThreshold <= 0 {
 		sceneThreshold = DefaultSceneChangeThreshold
 	}
-	nParams := len(m.Params)
-	if nParams <= 0 {
-		nParams = 6
-	}
+	nParams := tensorParamSlots(m)
 	r := &Runner{cfg: cfg, sess: sess, tileH: th, tileW: tw, inputs: inputs, outputs: outputs, paramVec: make([]float64, nParams), autoSess: autoSess, sceneThreshold: sceneThreshold, overlap: overlap, modelScale: nativeScale, pool: pool, bottomPool: bpool, workers: nWorkers, trtCached: trtCached}
 	if len(bpool) > 0 {
 		r.bottomOutType = Float
@@ -463,6 +460,9 @@ func LoadRunner(cfg UpscaleConfig) (*Runner, error) {
 	}
 
 	for _, p := range m.Params {
+		if p.Tensor < 0 {
+			continue
+		}
 		v := cfg.Params[p.Key]
 		r.paramVec[p.Tensor] = clampFloat(v/100.0, p.Min, p.Max)
 	}
@@ -865,11 +865,11 @@ func (r *Runner) autoParams(prev, curr *Frame) error {
 	}
 	// Clamp each predicted value into the model's declared range for that
 	// parameter slot; the auto model outputs values in [-1, 1] for all six.
-	for i, p := range r.cfg.Model.Params {
-		if i >= len(r.paramVec) || i >= len(vals) {
-			break
+	for _, p := range r.cfg.Model.Params {
+		if p.Tensor < 0 || p.Tensor >= len(r.paramVec) || p.Tensor >= len(vals) {
+			continue
 		}
-		r.paramVec[i] = clampFloat(float64(vals[i]), p.Min, p.Max)
+		r.paramVec[p.Tensor] = clampFloat(float64(vals[p.Tensor]), p.Min, p.Max)
 	}
 	return nil
 }

@@ -34,8 +34,8 @@ Gopaz 在 Windows 本地运行 Topaz Video AI 模型。核心是纯 Go，无 cgo
 | Gaia-CG | 增强 | 1x / 2x / 4x | 适合 CG 内容 |
 | Nyx | 增强 | 1x / 2x | 6 个参数，支持 Auto，强噪声和颗粒去除 |
 | Nyx Fast | 增强 | 1x | Nyx 的快速版本 |
-| Rhea | 增强 | 1x / 2x / 4x | 时域（3 帧），6 参数，prap 自动，keep-color；原生 4x，1x/2x 用 Lanczos 缩放（fork） |
-| Rhea XL | 增强 | 1x / 2x / 4x | 更大的 Rhea 变体；原生 4x，1x/2x 用 Lanczos 缩放（fork） |
+| Rhea | 增强 | 1x / 2x / 4x | 时域（3 帧），6 参数 + Recover Original Detail，prap 自动，keep-color；原生 4x，1x/2x 用 Lanczos 缩放（fork） |
+| Rhea XL | 增强 | 1x / 2x / 4x | 更大的 Rhea 变体，6 参数 + Recover Original Detail；原生 4x，1x/2x 用 Lanczos 缩放（fork） |
 | Apollo | 插帧 | 2x–16x | 每次推理最多 8 个子帧 |
 | Aion | 插帧 | 2x–16x | 16 个子帧，两级推理 |
 | Chronos Fast | 插帧 | 2x–16x | 每次推理输入两帧加时间 t，输出 1 个中间帧 |
@@ -46,11 +46,11 @@ Gopaz 共实现这 10 个模型，暂不支持 Iris、Theia、Artemis。推理�
 
 ### Linux AppImage（fork）
 
-到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.5-x86_64.AppImage`：
+到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.6-x86_64.AppImage`：
 
 ```bash
-chmod +x Gopaz-v0.3.5-x86_64.AppImage
-./Gopaz-v0.3.5-x86_64.AppImage
+chmod +x Gopaz-v0.3.6-x86_64.AppImage
+./Gopaz-v0.3.6-x86_64.AppImage
 ```
 
 它打开原生桌面窗口（GTK3 + WebKit2GTK），不启动浏览器。AppImage 内置 ffmpeg、GStreamer 插件、WebKitGTK 库及辅助进程（打过补丁的 `libwebkit2gtk` 从 `/tmp/.gopaz-webkit-4.1` 加载，该链接指向包内目录）、schema、图标和 CPU 版 ONNX Runtime。需要带有常见基础库的 X11/Wayland 桌面（glibc、libstdc++、X11/Wayland、GL、fontconfig 不打包），并且 **glibc ≥ 2.44**（在 Arch Linux 上构建并测试）。模型不随包分发（Topaz 许可）：放到 `~/.local/share/Gopaz/models`、`~/Applications/Gopaz/models`、`$PWD/models` 或设置 `GOPAZ_MODEL_DIR`。CUDA 可选：位于 `~/.local/share/Gopaz/runtime`、`~/Applications/Gopaz/runtime`、`$PWD/runtime` 或 `GOPAZ_RUNTIME_DIR` 的外部运行时（`NVIDIA/CUDA`、`NVIDIA/Compute`）会被自动检测；否则使用内置 CPU 运行时。
@@ -157,7 +157,7 @@ gopaz upscale -i input.mp4 -o output.mkv --model rhea --scale 2 --encoder av1-sv
 gopaz interpolate -i input.mp4 -o output.mp4 --model aion --factor 4 --sensitivity 65
 ```
 
-Rhea 和 Rhea XL 接受 `--scale 1`、`2` 或 `4`；它们始终以原生 4x 推理，1x/2x 结果用 Lanczos-3 缩放。
+Rhea 和 Rhea XL 接受 `--scale 1`、`2` 或 `4`；它们始终以原生 4x 推理，1x/2x 结果用 Lanczos-3 缩放。它们还接受 `--recover-original-detail <0-100>`（默认 0）：把该百分比的原始输入帧混入增强输出，对应 Topaz 的 Recover Original Detail（`tvai_up` 的 `blend`，范围 0..1）。Topaz Rhea 的默认值是 20。`--auto` 不会改变它。该参数适用于 `upscale` 和 `interpolate --enhance rhea`/`rhea-xl`。
 
 Proteus 参数是 `--deblur`、`--denoise`、`--detail`、`--dehalo`、`--sharpen`、`--fix-compression`，范围 -100 到 100；`--auto` 让参数模型逐帧自动选择，手动参数会被忽略。插帧使用 `--factor`、`--sensitivity` 和 `--rdt`。
 

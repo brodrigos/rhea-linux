@@ -140,8 +140,8 @@ const I18N = {
     "update.appImageOnly": "Automatic updates are available in the AppImage build only.",
     "update.failed": "Update failed",
     "model.note.proteus": "General enhancement · 6 parameters",
-    "model.note.rhea": "General enhancement · 3 frames · 6 parameters",
-    "model.note.rheaxl": "General enhancement (XL) · 3 frames · 6 parameters",
+    "model.note.rhea": "General enhancement · 3 frames · 6 params + original detail",
+    "model.note.rheaxl": "General enhancement (XL) · 3 frames · 6 params + original detail",
     "model.note.gaia": "High quality upscale · 5-frame temporal",
     "model.note.gaiacg": "Computer generated · 5-frame temporal",
     "model.note.apollo": "Fast interpolation · 8 subframes",
@@ -161,6 +161,7 @@ const I18N = {
     "tooltip.param.dehalo": "<p>Increase this if the input video has halo or ringing artifacts around strong edges caused by over-sharpening.</p><p>The value is relative to the amount of haloing in the input video. Values that are too high may cause additional artifacts.</p>",
     "tooltip.param.sharpen": "<p>Additional sharpening of the video. Use this if the input video looks too soft.</p><p>Adjust this based on the softness of the input video. If the input is already sharp, higher values will introduce artifacts.</p>",
     "tooltip.param.fix-compression": "<p>Reduces compression artifacts from codec encoding, such as blockiness or mosquito noise. Higher values are best for low bitrate videos.</p><p>Adjust this based on the amount of compression artifacts in the input. Higher values on a clean video will introduce more artifacts.</p>",
+    "tooltip.param.recover-original-detail": "<p>Blends the original frame into the enhanced output. 0 keeps the full AI result; 20 mixes 20% of the original frame, the Topaz Rhea default; 100 outputs the original. Higher values bring back source noise and artifacts.</p>",
     "tooltip.param.scale": "<p>Output scale factor. 1x repairs the video without resizing; 2x and 4x upscale it. Rhea runs its 4x model and resizes the result for 1x and 2x.</p>",
     "tooltip.param.resolution": "<p>Optional output resolution in pixels. Leave both empty to use the scale factor. Set width and/or height; a blank side follows the input aspect ratio. Values must be even.</p>",
     "tooltip.param.factor": "<p>Slow the playback speed of your input video for a slow-mo effect.</p><p>The frame interpolation filter calculates the number of frames from the output FPS and the slow motion factor. For example, 2x FPS and 3x slow motion produce 6x the input frame count.</p>",
@@ -304,8 +305,8 @@ const I18N = {
     "update.appImageOnly": "自动更新仅支持 AppImage 版本。",
     "update.failed": "更新失败",
     "model.note.proteus": "通用增强 · 6 参数",
-    "model.note.rhea": "通用增强 · 3 帧 · 6 参数",
-    "model.note.rheaxl": "通用增强 (XL) · 3 帧 · 6 参数",
+    "model.note.rhea": "通用增强 · 3 帧 · 6 参数 + 原始细节混合",
+    "model.note.rheaxl": "通用增强 (XL) · 3 帧 · 6 参数 + 原始细节混合",
     "model.note.gaia": "高质量放大 · 5 帧时序",
     "model.note.gaiacg": "计算机图形 · 5 帧时序",
     "model.note.apollo": "快速插帧 · 8 子帧",
@@ -325,6 +326,7 @@ const I18N = {
     "tooltip.param.dehalo": "<p>当输入视频在强边缘周围因过度锐化出现光晕或振铃伪影时提高该值。</p><p>数值应相对于输入视频的光晕程度。数值过高可能导致额外伪影。</p>",
     "tooltip.param.sharpen": "<p>对视频进行额外锐化。输入视频看起来偏软时使用。</p><p>应根据输入视频的软度调整。如果输入视频已经很锐利，较高数值会引入伪影。</p>",
     "tooltip.param.fix-compression": "<p>减少编码造成的压缩伪影，例如块效应或蚊式噪声。低码率视频适合较高数值。</p><p>应根据输入视频的压缩伪影程度调整。干净视频使用较高数值会引入更多伪影。</p>",
+    "tooltip.param.recover-original-detail": "<p>将原始帧混合到增强输出中。0 表示完全使用 AI 结果；20 表示混入 20% 原始帧（Topaz Rhea 默认值）；100 表示仅输出原始画面。数值越高越容易带回源噪点和伪影。</p>",
     "tooltip.param.scale": "<p>输出倍率。1x 只修复不改变尺寸；2x 和 4x 会放大视频。Rhea 始终运行 4x 模型，再为 1x 和 2x 缩放输出。</p>",
     "tooltip.param.resolution": "<p>可选的输出分辨率（像素）。两项留空时按倍率输出。可只填宽度或高度，另一项按输入宽高比计算。数值必须为偶数。</p>",
     "tooltip.param.factor": "<p>降低输入视频的播放速度以获得慢动作效果。</p><p>插帧滤镜会根据输出 FPS 和慢放倍数计算要生成的帧数。例如输出 FPS 为 2 倍、慢放 3 倍时，总帧数为输入的 6 倍。</p>",
@@ -971,7 +973,12 @@ function renderModelSettings() {
       host.append(autoGroup);
     }
 
-    if (model.params.length > 0 && !(model.supportsAuto && state.settings.autoParams)) {
+    // Model parameters use the params tensor (tensor >= 0). Post-process
+    // controls such as Recover Original Detail (tensor < 0) are not set by
+    // the parameter model, so they stay visible in auto mode.
+    const manual = !(model.supportsAuto && state.settings.autoParams);
+    const shown = model.params.filter((p) => (p.tensor ?? 0) < 0 || manual);
+    if (shown.length > 0) {
       const params = document.createElement("div");
       params.className = "control-group";
       const plabel = document.createElement("div");
@@ -979,9 +986,11 @@ function renderModelSettings() {
       plabel.textContent = t("settings.params");
       params.append(plabel);
 
-      for (const p of model.params) {
+      for (const p of shown) {
+        const min = Math.round((p.min ?? -1) * 100);
+        const max = Math.round((p.max ?? 1) * 100);
         params.append(
-          sliderRow(p.guiName, -100, 100, 1, state.settings.params[p.key] ?? 0, (v) => {
+          sliderRow(p.guiName, min, max, 1, state.settings.params[p.key] ?? 0, (v) => {
             state.settings.params[p.key] = v;
           }, `tooltip.param.${p.key}`)
         );
