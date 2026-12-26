@@ -48,11 +48,11 @@ Gopaz 共实现这 10 个模型，暂不支持 Iris、Theia、Artemis。推理�
 
 ### Linux AppImage（fork）
 
-到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.7-x86_64.AppImage`：
+到本分支的 [Releases](https://github.com/brodrigos/rhea-linux/releases/latest) 下载 `Gopaz-v0.3.8-x86_64.AppImage`：
 
 ```bash
-chmod +x Gopaz-v0.3.7-x86_64.AppImage
-./Gopaz-v0.3.7-x86_64.AppImage
+chmod +x Gopaz-v0.3.8-x86_64.AppImage
+./Gopaz-v0.3.8-x86_64.AppImage
 ```
 
 它打开原生桌面窗口（GTK3 + WebKit2GTK），不启动浏览器。AppImage 内置 ffmpeg、GStreamer 插件、WebKitGTK 库及辅助进程（打过补丁的 `libwebkit2gtk` 从 `/tmp/.gopaz-webkit-4.1` 加载，该链接指向包内目录）、schema、图标和 CPU 版 ONNX Runtime。需要带有常见基础库的 X11/Wayland 桌面（glibc、libstdc++、X11/Wayland、GL、fontconfig 不打包），并且 **glibc ≥ 2.44**（在 Arch Linux 上构建并测试）。模型不随包分发（Topaz 许可）：放到 `~/.local/share/Gopaz/models`、`~/Applications/Gopaz/models`、`$PWD/models` 或设置 `GOPAZ_MODEL_DIR`。CUDA 可选：位于 `~/.local/share/Gopaz/runtime`、`~/Applications/Gopaz/runtime`、`$PWD/runtime` 或 `GOPAZ_RUNTIME_DIR` 的外部运行时（`NVIDIA/CUDA`、`NVIDIA/Compute`）会被自动检测；否则使用内置 CPU 运行时。

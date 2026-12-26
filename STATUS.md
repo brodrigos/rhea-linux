@@ -1,6 +1,6 @@
 # Rhea-Linux — Status do port
 
-Última atualização: 2026-12-26 (v0.3.7: provider default `auto` → TensorRT quando instalado; v0.3.6: Recover Original Detail no Rhea/Rhea XL, medição contra o ficheiro Windows; v0.3.5: Chronos Fast, pipeline Rhea+chf num passe, otimizações e revisão; v0.3.4: AV1 SVT-AV1 10-bit com busca de CRF por VMAF; v0.3.3: pipeline de enhance com buffers reaproveitados, keepColor fundido e --fps / campo Frame rate)
+Última atualização: 2026-12-26 (v0.3.8: presets e fila de processamento na GUI; v0.3.7: provider default `auto` → TensorRT quando instalado; v0.3.6: Recover Original Detail no Rhea/Rhea XL, medição contra o ficheiro Windows; v0.3.5: Chronos Fast, pipeline Rhea+chf num passe, otimizações e revisão; v0.3.4: AV1 SVT-AV1 10-bit com busca de CRF por VMAF; v0.3.3: pipeline de enhance com buffers reaproveitados, keepColor fundido e --fps / campo Frame rate)
 
 ## Ambiente
 - **Host**: Linux, RTX 3070 Ti 8 GB, driver 620.85.02
@@ -35,6 +35,7 @@
 
 ### Rodada 2026-12-26 (Fila de processamento na GUI: Add queue + aba Queue)
 - **Pedido**: fila para processar vários ficheiros, numa aba nova para não poluir o visual, com um botão "Add queue" ao lado de Start.
+- **Versão v0.3.8**: a versão sobe para `v0.3.8` (`gopaz/main.go`, fallback do `packaging/build-appimage.sh`, README/README_CN com `Gopaz-v0.3.8-x86_64.AppImage`) para o asset publicado incluir os presets e a fila.
 - **Código** (só frontend; servidor inalterado, continua com um job ativo de cada vez):
 
 | Arquivo | Mudança |
