@@ -77,6 +77,20 @@
         <label class="field" id="deviceField"><span data-i18n="compute.device">Device</span><select id="deviceSelect"></select></label>
       </section>
 
+      <section class="side-section presets">
+        <div class="section-head">
+          <span data-i18n="presets.title">Presets</span>
+          <button class="text-button" id="presetSaveButton" type="button" data-i18n="presets.save">Save</button>
+        </div>
+        <select id="presetSelect" class="preset-select" data-i18n-title="presets.selectTitle" title="Load a preset"></select>
+        <div class="preset-actions">
+          <button class="text-button" id="presetImportButton" type="button" data-i18n="presets.import">Import</button>
+          <button class="text-button" id="presetExportButton" type="button" data-i18n="presets.export">Export</button>
+          <button class="text-button danger-text" id="presetDeleteButton" type="button" data-i18n="presets.delete">Delete</button>
+        </div>
+        <input type="file" id="presetFileInput" accept=".json,application/json" hidden>
+      </section>
+
       <section class="side-footer">
         <div class="cli-hint-label" data-i18n="cli.label">Equivalent CLI command</div>
         <div class="cli-hint" id="cliHint"></div>
@@ -134,10 +148,12 @@
     </section>
 
     <aside class="inspector">
-      <div class="inspector-title">
-        <span data-i18n="settings.title">Settings</span>
-        <span class="badge accent" id="modelBadge">Proteus</span>
+      <div class="inspector-tabs" role="tablist">
+        <button class="inspector-tab active" id="tabSettings" type="button" role="tab" aria-selected="true" aria-controls="settingsPanel" tabindex="0" data-i18n="tabs.settings">Settings</button>
+        <button class="inspector-tab" id="tabQueue" type="button" role="tab" aria-selected="false" aria-controls="queuePanel" tabindex="-1"><span data-i18n="tabs.queue">Queue</span><span class="tab-badge" id="queueCount" hidden>0</span></button>
+        <span class="badge accent inspector-badge" id="modelBadge">Proteus</span>
       </div>
+      <div class="inspector-panel" id="settingsPanel" role="tabpanel" aria-labelledby="tabSettings">
       <div id="modelSettings"></div>
 
       <div class="divider"></div>
@@ -189,6 +205,21 @@
           <div class="output-name-hint" id="outputNameHint"></div>
         </div>
       </div>
+      </div>
+
+      <div class="inspector-panel" id="queuePanel" role="tabpanel" aria-labelledby="tabQueue" hidden>
+        <div class="queue-head">
+          <span class="queue-summary" id="queueSummary"></span>
+          <button class="text-button" id="queueClearButton" type="button" data-i18n="queue.clear">Clear finished</button>
+        </div>
+        <div class="queue-empty" id="queueEmpty" data-i18n="queue.empty">The queue is empty. Load a video and click Add queue.</div>
+        <ul class="queue-list" id="queueList"></ul>
+        <div class="queue-actions">
+          <button class="primary queue-start" id="queueStartButton" type="button" data-i18n="queue.start">Start queue</button>
+          <button class="ghost danger" id="queueStopButton" type="button" hidden data-i18n="queue.stop">Stop queue</button>
+        </div>
+        <div class="queue-note" data-i18n="queue.note">Each item keeps the file and the settings at the time you added it. Files run one after another.</div>
+      </div>
     </aside>
   </main>
 
@@ -212,6 +243,7 @@
         <button class="ghost" id="previewButton" data-i18n="task.preview" disabled>Preview</button>
         <button class="ghost danger" id="cancelButton" data-i18n="task.cancel" hidden>Cancel</button>
         <button class="ghost" id="revealButton" data-i18n="task.reveal" hidden>Open output location</button>
+        <button class="ghost" id="addQueueButton" type="button" data-i18n="queue.add" disabled>Add queue</button>
         <button class="primary" id="startButton" disabled>Start</button>
       </div>
     </div>
@@ -229,6 +261,17 @@
     <div class="modal-actions">
       <button class="ghost" id="confirmCancel" data-i18n="task.cancel">Cancel</button>
       <button class="ghost danger" id="confirmOk">Stop</button>
+    </div>
+  </div>
+</div>
+<div class="modal-backdrop" id="presetModal" hidden>
+  <div class="modal">
+    <div class="modal-title" data-i18n="presets.saveTitle">Save preset</div>
+    <div class="modal-text" data-i18n="presets.saveHint">Stores the model, parameters and output settings. The input, output location and compute device are not included.</div>
+    <input class="modal-input" id="presetNameInput" type="text" maxlength="64" spellcheck="false" autocomplete="off" data-i18n-placeholder="presets.namePlaceholder" placeholder="Preset name">
+    <div class="modal-actions">
+      <button class="ghost" id="presetCancel" type="button" data-i18n="task.cancel">Cancel</button>
+      <button class="primary" id="presetConfirm" type="button" data-i18n="presets.save">Save</button>
     </div>
   </div>
 </div>

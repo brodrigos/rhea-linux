@@ -166,6 +166,48 @@ const I18N = {
     "tooltip.param.resolution": "<p>Optional output resolution in pixels. Leave both empty to use the scale factor. Set width and/or height; a blank side follows the input aspect ratio. Values must be even.</p>",
     "tooltip.param.factor": "<p>Slow the playback speed of your input video for a slow-mo effect.</p><p>The frame interpolation filter calculates the number of frames from the output FPS and the slow motion factor. For example, 2x FPS and 3x slow motion produce 6x the input frame count.</p>",
     "tooltip.param.sensitivity": "<p>Raise the slider to increase sensitivity for removing duplicate or similar frames.</p><p>A higher setting may remove frames that are not duplicates but look very similar.</p>",
+    "presets.title": "Presets",
+    "presets.save": "Save",
+    "presets.import": "Import",
+    "presets.export": "Export",
+    "presets.delete": "Delete",
+    "presets.selectTitle": "Load a preset",
+    "presets.custom": "Custom settings",
+    "presets.saveTitle": "Save preset",
+    "presets.saveHint": "Stores the model, parameters and output settings. The input, output location and compute device are not included.",
+    "presets.namePlaceholder": "Preset name",
+    "presets.emptyName": "Enter a preset name",
+    "presets.invalidName": "The name contains characters that are not allowed in file names",
+    "presets.tooLarge": "The preset file is too large (max 1 MB)",
+    "presets.overwriteTitle": "Replace preset?",
+    "presets.overwriteConfirm": "A preset named \"{name}\" already exists. Replace it?",
+    "presets.saved": "Preset \"{name}\" saved",
+    "presets.deleted": "Preset \"{name}\" deleted",
+    "presets.deleteTitle": "Delete preset?",
+    "presets.deleteConfirm": "Delete the preset \"{name}\"?",
+    "presets.imported": "Imported presets: {count}",
+    "presets.exported": "Exported to {path}",
+    "presets.downloaded": "Preset file downloaded",
+    "presets.modelMissing": "The model {model} of this preset is not available",
+    "tabs.settings": "Settings",
+    "tabs.queue": "Queue",
+    "queue.add": "Add queue",
+    "queue.start": "Start queue",
+    "queue.stop": "Stop queue",
+    "queue.clear": "Clear finished",
+    "queue.empty": "The queue is empty. Load a video and click Add queue.",
+    "queue.note": "Each item keeps the file and the settings at the time you added it. Files run one after another.",
+    "queue.added": "Added to queue: {name}",
+    "queue.count": "{n} in queue",
+    "queue.allFinished": "All items finished",
+    "queue.status.queued": "Queued",
+    "queue.status.running": "Running",
+    "queue.status.done": "Done",
+    "queue.status.error": "Failed",
+    "queue.status.cancelled": "Cancelled",
+    "queue.summary": "Queue finished: {done} done, {failed} failed",
+    "queue.stopped": "Queue stopped: {done} done, {failed} failed",
+    "queue.remove": "Remove from queue",
   },
   zh: {
     "status.ready": "就绪",
@@ -331,6 +373,48 @@ const I18N = {
     "tooltip.param.resolution": "<p>可选的输出分辨率（像素）。两项留空时按倍率输出。可只填宽度或高度，另一项按输入宽高比计算。数值必须为偶数。</p>",
     "tooltip.param.factor": "<p>降低输入视频的播放速度以获得慢动作效果。</p><p>插帧滤镜会根据输出 FPS 和慢放倍数计算要生成的帧数。例如输出 FPS 为 2 倍、慢放 3 倍时，总帧数为输入的 6 倍。</p>",
     "tooltip.param.sensitivity": "<p>提高滑块可增加对重复帧或相似帧的移除灵敏度。</p><p>数值过高可能移除并非重复但看起来非常相似的帧。</p>",
+    "presets.title": "预设",
+    "presets.save": "保存",
+    "presets.import": "导入",
+    "presets.export": "导出",
+    "presets.delete": "删除",
+    "presets.selectTitle": "载入预设",
+    "presets.custom": "自定义设置",
+    "presets.saveTitle": "保存预设",
+    "presets.saveHint": "保存模型、参数和输出设置，不包含输入视频、输出位置和计算设备。",
+    "presets.namePlaceholder": "预设名称",
+    "presets.emptyName": "请输入预设名称",
+    "presets.invalidName": "名称包含文件名不允许的字符",
+    "presets.tooLarge": "预设文件过大（最大 1 MB）",
+    "presets.overwriteTitle": "替换预设？",
+    "presets.overwriteConfirm": "已存在名为「{name}」的预设，是否替换？",
+    "presets.saved": "预设「{name}」已保存",
+    "presets.deleted": "预设「{name}」已删除",
+    "presets.deleteTitle": "删除预设？",
+    "presets.deleteConfirm": "删除预设「{name}」？",
+    "presets.imported": "已导入 {count} 个预设",
+    "presets.exported": "已导出到 {path}",
+    "presets.downloaded": "预设文件已下载",
+    "presets.modelMissing": "预设的模型 {model} 不可用",
+    "tabs.settings": "设置",
+    "tabs.queue": "队列",
+    "queue.add": "加入队列",
+    "queue.start": "开始队列",
+    "queue.stop": "停止队列",
+    "queue.clear": "清除已完成",
+    "queue.empty": "队列为空。载入视频后点击「加入队列」。",
+    "queue.note": "每个条目保存添加时的文件和设置，按顺序逐个处理。",
+    "queue.added": "已加入队列：{name}",
+    "queue.count": "队列中 {n} 个",
+    "queue.allFinished": "全部完成",
+    "queue.status.queued": "等待中",
+    "queue.status.running": "处理中",
+    "queue.status.done": "完成",
+    "queue.status.error": "失败",
+    "queue.status.cancelled": "已取消",
+    "queue.summary": "队列完成：成功 {done} 个，失败 {failed} 个",
+    "queue.stopped": "队列已停止：成功 {done} 个，失败 {failed} 个",
+    "queue.remove": "从队列移除",
   },
 };
 
@@ -413,6 +497,14 @@ const player = { clock: 0, playing: false, lastTick: 0, lastUi: 0, lastButton: n
 
 const state = {
   config: null,
+  presets: [],
+  preset: "",
+  queue: [],
+  queueRunning: false,
+  queueStopRequested: false,
+  queueActiveInfo: "",
+  queueResult: null,
+  inspectorTab: "settings",
   input: null,
   mode: "enhance",
   model: "proteus",
@@ -520,9 +612,12 @@ function applyI18n() {
   if (state.config) {
     renderFilters();
     selectModel(state.model, false);
+    renderPresetSelect();
+    renderQueue();
   }
   if (state.input) renderInput();
   if (state.job) renderJob(state.job);
+  else if (state.queueResult) $("#progressLabel").textContent = queueSummaryText(state.queueResult);
   else resetTaskLabels();
   renderCliHint();
   updatePreviewButton();
@@ -541,7 +636,9 @@ async function fetchJSON(url, opts = {}) {
     }
   }
   if (!res.ok) {
-    throw new Error((data && data.error) || `request failed ${res.status}`);
+    const err = new Error((data && data.error) || `request failed ${res.status}`);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
@@ -788,6 +885,10 @@ async function loadConfig() {
   state.rateControl = defaults.rateControl || "cq";
   state.audioCodec = defaults.audioCodec || "copy";
   if (defaults.audioBitrate) $("#audioBitrateInput").value = defaults.audioBitrate;
+  state.presets = Array.isArray(cfg.app && cfg.app.presets)
+    ? cfg.app.presets.filter((p) => p && p.name && p.settings).map((p) => ({ name: p.name, settings: p.settings }))
+    : [];
+  state.preset = "";
   applySettings(cfg.app);
 
   renderFilters();
@@ -849,6 +950,7 @@ function paramsForModel(key) {
 function selectModel(key, sync = true) {
   const model = state.config.models.find((m) => m.key === key);
   if (!model) return;
+  if (sync) clearActivePreset();
   state.model = key;
   state.mode = model.kind;
   state.settings.params = paramsForModel(key);
@@ -1249,6 +1351,9 @@ function updateStartState() {
   btn.disabled = !state.input || state.busy || !state.outputPath;
   btn.hidden = state.busy;
   btn.textContent = state.busy ? t("task.processing") : t("task.start");
+  const addQueue = $("#addQueueButton");
+  if (addQueue) addQueue.disabled = !state.input || state.busy;
+  updateQueueControls();
   updatePreviewButton();
 }
 
@@ -1797,7 +1902,7 @@ function renderJob(job) {
   const total = p.total || job.total || 0;
   const running = job.state === "running";
   const track = $("#progressTrack");
-  const prefix = job.preview ? `${t("task.preview")} · ` : "";
+  const prefix = job.preview ? `${t("task.preview")} · ` : state.queueActiveInfo ? `${t("tabs.queue")} ${state.queueActiveInfo} · ` : "";
   const label = translateProgress(p.label);
   const compiling = running && p.phase === "compile";
   updateCompileOverlay(compiling);
@@ -1890,6 +1995,7 @@ function appendLogs(logs) {
 
 function resetJobView() {
   state.job = null;
+  state.queueResult = null;
   state.logsShown = 0;
   clearTimeout(state.pollTimer);
   clearTimeout(state.previewTimer);
@@ -2034,6 +2140,751 @@ function toggleLogs() {
   }
 }
 
+function presetByName(name) {
+  return state.presets.find((p) => p.name === name);
+}
+
+function updatePresetButtons() {
+  const active = !!presetByName(state.preset);
+  $("#presetExportButton").disabled = !active;
+  $("#presetDeleteButton").disabled = !active;
+}
+
+function renderPresetSelect() {
+  const select = $("#presetSelect");
+  if (!select) return;
+  if (state.preset && !presetByName(state.preset)) state.preset = "";
+  select.innerHTML = "";
+  const custom = document.createElement("option");
+  custom.value = "";
+  custom.textContent = t("presets.custom");
+  select.append(custom);
+  for (const preset of state.presets) {
+    const opt = document.createElement("option");
+    opt.value = preset.name;
+    opt.textContent = preset.name;
+    select.append(opt);
+  }
+  select.value = state.preset;
+  updatePresetButtons();
+}
+
+// clearActivePreset deselects the loaded preset after a manual settings change.
+function clearActivePreset() {
+  state.preset = "";
+  const select = $("#presetSelect");
+  if (select && select.value !== "") select.value = "";
+  updatePresetButtons();
+}
+
+// presetRelevantTarget reports whether an edit changes the preset settings.
+function presetRelevantTarget(target) {
+  if (!(target instanceof Element)) return false;
+  if (target.closest(".presets, .modal-backdrop, .output-box, #gpuSelect, #outputDirField, #outputNameField")) return false;
+  if (!target.closest(".inspector .control-group, .inspector .field-grid")) return false;
+  return !!target.closest("input, select, button");
+}
+
+// onUserEdit clears the active preset when a preset setting changes and keeps
+// the debounced settings save for every other edit.
+function onUserEdit(e) {
+  if (presetRelevantTarget(e.target)) clearActivePreset();
+  syncSettingsSoon();
+}
+
+// currentPresetSettings snapshots the portable job settings of the UI.
+function currentPresetSettings() {
+  const s = buildSettings();
+  return {
+    model: s.model,
+    scale: s.scale,
+    width: s.width,
+    height: s.height,
+    factor: s.factor,
+    sensitivity: s.sensitivity,
+    auto: !!s.auto,
+    params: s.params || {},
+    encoder: s.encoder,
+    container: s.container,
+    quality: s.quality,
+    rateControl: s.rateControl,
+    bitrate: s.bitrate,
+    fps: s.fps,
+    vmafTarget: s.vmafTarget,
+    av1Preset: s.av1Preset,
+    qp: s.qp,
+    audioCodec: s.audioCodec,
+    audioBitrate: s.audioBitrate,
+    kcolor: s.kcolor ? 1 : 0,
+    sceneThreshold: s.sceneThreshold,
+    startFrame: s.startFrame,
+    endFrame: s.endFrame,
+    threads: s.threads,
+    workers: s.workers,
+    vram: s.vram,
+    gpuVram: s.gpuVram,
+    overlap: s.overlap,
+    instances: s.instances,
+    rdt: s.rdt,
+  };
+}
+
+// suggestPresetName builds a name from the current model and output scale.
+function suggestPresetName() {
+  const model = currentModel();
+  const name = model ? model.display : state.model;
+  if (state.mode === "enhance") return `${name} ${state.settings.scale}x`;
+  return `${name} ${state.settings.factor}x`;
+}
+
+// applyPreset loads preset settings into the UI. Model, parameters and
+// encoding fields are restored; input, output path and compute device stay.
+function applyPreset(preset) {
+  if (!preset || !preset.settings || !state.config) return;
+  const s = preset.settings;
+  const model = state.config.models.find((m) => m.key === s.model);
+  if (!model) {
+    clearActivePreset();
+    renderPresetSelect();
+    toast(updateText("presets.modelMissing", { model: s.model }), true);
+    return;
+  }
+  const params = {};
+  for (const p of model.params || []) {
+    const v = s.params ? Number(s.params[p.key]) : 0;
+    params[p.key] = Number.isFinite(v) ? v : 0;
+  }
+  state.settings.modelParams[model.key] = params;
+  state.settings.params = params;
+  if (model.kind === "enhance") {
+    state.settings.scale = model.scales.includes(s.scale) ? s.scale : model.scales.includes(2) ? 2 : model.scales[0];
+    state.settings.width = Math.max(0, Number(s.width) || 0);
+    state.settings.height = Math.max(0, Number(s.height) || 0);
+    state.settings.autoParams = !!s.auto && !!model.supportsAuto;
+  } else {
+    const factor = Number(s.factor);
+    if (FACTORS.includes(factor)) state.settings.factor = factor;
+    state.settings.sensitivity = clamp(Math.round(Number(s.sensitivity) || 0), 0, 100);
+    state.settings.autoParams = false;
+  }
+  selectModel(model.key, false);
+
+  const defaults = state.config.defaults || {};
+  const encSelect = $("#encoderSelect");
+  let encoder = encoderById(s.encoder) && [...encSelect.options].some((o) => o.value === s.encoder) ? s.encoder : "";
+  if (!encoder) {
+    const fallback = defaults.encoder || (state.config.encoders[0] && state.config.encoders[0].id) || "";
+    encoder = [...encSelect.options].some((o) => o.value === fallback) ? fallback : state.encoder;
+  }
+  state.encoder = encoder;
+  encSelect.value = encoder;
+  updateContainers();
+  const enc = encoderById(state.encoder);
+  const ext = String(s.container || "").toLowerCase().replace(/^\./, "");
+  if (enc && enc.extensions.includes(ext)) {
+    state.container = ext;
+    $("#containerSelect").value = ext;
+  }
+  if (["High", "Mid", "Low"].includes(s.quality)) state.quality = s.quality;
+  if (["cq", "cbr", "vbr"].includes(s.rateControl)) state.rateControl = s.rateControl;
+  const audioSelect = $("#audioSelect");
+  if (s.audioCodec && [...audioSelect.options].some((o) => o.value === s.audioCodec)) state.audioCodec = s.audioCodec;
+  state.vmafTarget = clamp(Number(s.vmafTarget) || Number(defaults.vmafTarget) || 95, 50, 100);
+  const av1 = Number(s.av1Preset);
+  state.av1Preset = [4, 6, 8].includes(av1) ? av1 : Number(defaults.av1Preset) || 8;
+  if (![4, 6, 8].includes(state.av1Preset)) state.av1Preset = 8;
+  updateQualityState();
+  updateRateControlState();
+  updateAudioState();
+
+  $("#bitrateInput").value = Number(s.bitrate) > 0 ? s.bitrate : 20;
+  $("#fpsInput").value = Number(s.fps) > 0 ? s.fps : "";
+  $("#vmafInput").value = state.vmafTarget;
+  $("#av1PresetSelect").value = String(state.av1Preset);
+  $("#qpInput").value = s.qp ?? 0;
+  $("#audioBitrateInput").value = Number(s.audioBitrate) > 0 ? s.audioBitrate : 320;
+  $("#threadsInput").value = s.threads ?? 0;
+  $("#workersInput").value = s.workers ?? 0;
+  $("#vramInput").value = s.vram ?? 0;
+  $("#gpuVramInput").value = s.gpuVram ?? 0;
+  $("#overlapInput").value = s.overlap ?? 0;
+  $("#instancesInput").value = s.instances ?? 0;
+  $("#kcolorSelect").value = s.kcolor ? "1" : "0";
+  $("#sceneInput").value = Number(s.sceneThreshold) > 0 ? s.sceneThreshold : 6.5;
+  const start = Number(s.startFrame);
+  const end = Number(s.endFrame);
+  $("#startInput").value = Number.isFinite(start) && start >= 0 ? start : -1;
+  $("#endInput").value = Number.isFinite(end) && end >= 0 ? end : -1;
+
+  state.preset = preset.name;
+  renderPresetSelect();
+  renderCliHint();
+  syncOutputSoon();
+  syncSettingsSoon();
+}
+
+// presetNameDialog asks for a preset name and resolves to it or null.
+function presetNameDialog(initial) {
+  return new Promise((resolve) => {
+    const modal = $("#presetModal");
+    const input = $("#presetNameInput");
+    input.value = initial || "";
+    modal.hidden = false;
+    input.focus();
+    input.select();
+    const done = (value) => {
+      modal.hidden = true;
+      document.removeEventListener("keydown", onKey, true);
+      $("#presetConfirm").onclick = null;
+      $("#presetCancel").onclick = null;
+      modal.onclick = null;
+      resolve(value);
+    };
+    const submit = () => {
+      const name = input.value.trim();
+      if (!name) {
+        toast(t("presets.emptyName"), true);
+        input.focus();
+        return;
+      }
+      if (/[<>:"/\\|?*\u0000-\u001f]/.test(name) || name.endsWith(".")) {
+        toast(t("presets.invalidName"), true);
+        input.focus();
+        return;
+      }
+      done(name);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        done(null);
+      } else if (e.key === "Enter" && document.activeElement === input) {
+        e.preventDefault();
+        submit();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    $("#presetConfirm").onclick = submit;
+    $("#presetCancel").onclick = () => done(null);
+    modal.onclick = (e) => {
+      if (e.target === modal) done(null);
+    };
+  });
+}
+
+async function savePresetFlow() {
+  if (!state.config) return;
+  const active = presetByName(state.preset);
+  const name = await presetNameDialog(active ? active.name : suggestPresetName());
+  if (!name) return;
+  if (name !== state.preset && presetByName(name)) {
+    const ok = await confirmDialog(t("presets.overwriteTitle"), updateText("presets.overwriteConfirm", { name }), t("presets.save"));
+    if (!ok) return;
+  }
+  try {
+    const res = await postJSON("/api/presets/save", { name, settings: currentPresetSettings() });
+    state.presets = res.presets || [];
+    state.preset = res.preset ? res.preset.name : name;
+    renderPresetSelect();
+    toast(updateText("presets.saved", { name: state.preset }));
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function deletePresetFlow() {
+  const preset = presetByName(state.preset);
+  if (!preset) return;
+  const ok = await confirmDialog(t("presets.deleteTitle"), updateText("presets.deleteConfirm", { name: preset.name }), t("presets.delete"));
+  if (!ok) return;
+  try {
+    const res = await postJSON("/api/presets/delete", { name: preset.name });
+    state.presets = res.presets || [];
+    state.preset = "";
+    renderPresetSelect();
+    toast(updateText("presets.deleted", { name: preset.name }));
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function exportPresetFlow() {
+  const preset = presetByName(state.preset);
+  if (!preset) return;
+  if (state.config && state.config.nativeDialogs) {
+    try {
+      const res = await postJSON("/api/presets/export", { name: preset.name });
+      if (!res || res.cancelled) return;
+      toast(updateText("presets.exported", { path: res.path || "" }));
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  try {
+    const doc = { format: "gopaz-preset", version: 1, presets: [preset] };
+    const blob = new Blob([JSON.stringify(doc, null, 2) + "\n"], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${preset.name}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(t("presets.downloaded"));
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+// applyPresetImport stores a server import response and loads the last preset.
+function applyPresetImport(res) {
+  state.presets = (res && res.presets) || [];
+  const imported = (res && res.imported) || [];
+  if (imported.length) toast(updateText("presets.imported", { count: imported.length }));
+  const target = imported.length ? presetByName(imported[imported.length - 1]) : null;
+  if (target) {
+    applyPreset(target);
+  } else {
+    renderPresetSelect();
+  }
+}
+
+async function importPresetContent(text) {
+  try {
+    const res = await postJSON("/api/presets/import", { content: text });
+    applyPresetImport(res);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function importPresetFlow() {
+  if (!state.config) return;
+  if (state.config.nativeDialogs) {
+    try {
+      const res = await postJSON("/api/presets/import", {});
+      if (!res || res.cancelled) return;
+      applyPresetImport(res);
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  const input = $("#presetFileInput");
+  input.value = "";
+  input.click();
+}
+
+async function presetFileChosen() {
+  const input = $("#presetFileInput");
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (file.size > 1024 * 1024) {
+    toast(t("presets.tooLarge"), true);
+    input.value = "";
+    return;
+  }
+  try {
+    const text = await file.text();
+    await importPresetContent(text);
+  } catch (err) {
+    toast((err && err.message) || t("presets.import"), true);
+  }
+  input.value = "";
+}
+
+// --- Processing queue -------------------------------------------------------
+
+let queueSeq = 0;
+let queueAdding = false;
+
+function queueSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function queueStatusText(item) {
+  switch (item.status) {
+    case "running":
+      return t("queue.status.running");
+    case "done":
+      return t("queue.status.done");
+    case "error":
+      return item.error ? `${t("queue.status.error")}: ${item.error}` : t("queue.status.error");
+    case "cancelled":
+      return t("queue.status.cancelled");
+    default:
+      return t("queue.status.queued");
+  }
+}
+
+// queueItemSummary describes the settings snapshot of one queue item.
+function queueItemSummary(req) {
+  const model = state.config && state.config.models.find((m) => m.key === req.model);
+  const display = model ? model.display : req.model || "";
+  const scope = req.mode === "enhance" ? `${req.scale}x` : `${req.factor}x`;
+  const container = (req.container || "").toUpperCase();
+  const parts = [`${display} ${scope}`];
+  if (req.encoder) parts.push(req.encoder);
+  if (container) parts.push(container);
+  return parts.join(" · ");
+}
+
+// updateQueueControls refreshes the tab badge, buttons and empty state.
+function updateQueueControls() {
+  if (!state.config) return;
+  const pending = state.queue.filter((it) => it.status === "queued" || it.status === "running").length;
+  const badge = $("#queueCount");
+  if (badge) {
+    badge.hidden = pending === 0;
+    badge.textContent = String(pending);
+  }
+  const summary = $("#queueSummary");
+  if (summary) {
+    summary.textContent = state.queue.length === 0 ? "" : pending > 0 ? updateText("queue.count", { n: pending }) : t("queue.allFinished");
+  }
+  const start = $("#queueStartButton");
+  if (start) {
+    start.hidden = state.queueRunning;
+    start.disabled = state.queueRunning || state.busy || !state.queue.some((it) => it.status === "queued");
+  }
+  const stop = $("#queueStopButton");
+  if (stop) stop.hidden = !state.queueRunning;
+  const clear = $("#queueClearButton");
+  if (clear) clear.disabled = !state.queue.some((it) => it.status === "done" || it.status === "error" || it.status === "cancelled");
+  const add = $("#addQueueButton");
+  if (add) add.disabled = !state.input || state.busy;
+  const empty = $("#queueEmpty");
+  if (empty) empty.hidden = state.queue.length > 0;
+}
+
+function renderQueue() {
+  const list = $("#queueList");
+  if (!list) return;
+  list.innerHTML = "";
+  for (const item of state.queue) {
+    const row = document.createElement("li");
+    row.className = `queue-item ${item.status}`;
+    row.dataset.id = item.id;
+
+    const dot = document.createElement("span");
+    dot.className = "queue-dot";
+
+    const main = document.createElement("div");
+    main.className = "queue-main";
+
+    const name = document.createElement("div");
+    name.className = "queue-name";
+    name.textContent = item.name;
+    name.title = item.input;
+
+    const meta = document.createElement("div");
+    meta.className = "queue-meta";
+    meta.textContent = queueItemSummary(item.request);
+    meta.title = meta.textContent;
+
+    const target = document.createElement("div");
+    target.className = "queue-target";
+    const targetName = item.output ? basename(item.output) : item.outputName;
+    target.textContent = targetName ? `→ ${targetName}` : "";
+    target.title = item.output || item.outputName || "";
+    target.hidden = !targetName;
+
+    const line = document.createElement("div");
+    line.className = "queue-line";
+    const status = document.createElement("span");
+    status.className = "queue-status";
+    status.textContent = queueStatusText(item);
+    status.title = status.textContent;
+    const pct = document.createElement("span");
+    pct.className = "queue-pct";
+    pct.textContent = item.status === "running" ? `${item.pct}%` : "";
+    line.append(status, pct);
+
+    const bar = document.createElement("div");
+    bar.className = "queue-bar";
+    const fill = document.createElement("span");
+    fill.style.width = `${item.status === "done" ? 100 : item.pct}%`;
+    bar.append(fill);
+
+    main.append(name, meta, target, line, bar);
+
+    const remove = document.createElement("button");
+    remove.className = "queue-remove";
+    remove.type = "button";
+    remove.dataset.action = "remove";
+    remove.textContent = "×";
+    remove.title = t("queue.remove");
+    remove.setAttribute("aria-label", `${t("queue.remove")}: ${item.name}`);
+    remove.disabled = item.status === "running";
+
+    row.append(dot, main, remove);
+    list.append(row);
+  }
+  updateQueueControls();
+}
+
+// updateQueueRow refreshes the progress of one queue row while it runs.
+function updateQueueRow(item) {
+  const row = document.querySelector(`.queue-item[data-id="${item.id}"]`);
+  if (!row) return;
+  const pct = row.querySelector(".queue-pct");
+  if (pct) pct.textContent = item.status === "running" ? `${item.pct}%` : "";
+  const fill = row.querySelector(".queue-bar > span");
+  if (fill) fill.style.width = `${item.status === "done" ? 100 : item.pct}%`;
+}
+
+function setInspectorTab(tab) {
+  const isQueue = tab === "queue";
+  state.inspectorTab = isQueue ? "queue" : "settings";
+  const settings = $("#settingsPanel");
+  const queue = $("#queuePanel");
+  if (!settings || !queue) return;
+  settings.hidden = isQueue;
+  queue.hidden = !isQueue;
+  const settingsTab = $("#tabSettings");
+  const queueTab = $("#tabQueue");
+  settingsTab.classList.toggle("active", !isQueue);
+  queueTab.classList.toggle("active", isQueue);
+  settingsTab.setAttribute("aria-selected", String(!isQueue));
+  queueTab.setAttribute("aria-selected", String(isQueue));
+  settingsTab.tabIndex = isQueue ? -1 : 0;
+  queueTab.tabIndex = isQueue ? 0 : -1;
+  if (isQueue) renderQueue();
+}
+
+// queueSummaryText formats the final queue result in the current language.
+function queueSummaryText(result) {
+  const vars = { done: result.done, failed: result.failed };
+  return result.stopped ? updateText("queue.stopped", vars) : updateText("queue.summary", vars);
+}
+
+// addQueueItem snapshots the current input and settings as a queued job.
+async function addQueueItem() {
+  if (!state.config) return;
+  if (!state.input) return;
+  if (state.busy) {
+    toast(t("toast.taskRunning"), true);
+    return;
+  }
+  if (queueAdding) return;
+  const req = buildRequest();
+  if (!req.input) return;
+  queueAdding = true;
+  try {
+    const res = await postJSON("/api/preview-output", req);
+    const item = {
+      id: `q${Date.now().toString(36)}-${++queueSeq}`,
+      input: req.input,
+      name: state.input.name || basename(req.input),
+      request: req,
+      outputName: res.name || "",
+      status: "queued",
+      pct: 0,
+      output: "",
+      error: "",
+    };
+    state.queue.push(item);
+    renderQueue();
+    toast(updateText("queue.added", { name: item.name }));
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    queueAdding = false;
+  }
+}
+
+function removeQueueItem(id) {
+  const item = state.queue.find((it) => it.id === id);
+  if (!item || item.status === "running") return;
+  state.queue = state.queue.filter((it) => it.id !== id);
+  renderQueue();
+}
+
+function clearFinishedQueue() {
+  state.queue = state.queue.filter((it) => it.status === "queued" || it.status === "running");
+  renderQueue();
+}
+
+// createQueueJob posts the next job, retrying briefly while the server clears
+// the previous job from its active slot.
+async function createQueueJob(req) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await postJSON("/api/jobs", req);
+    } catch (err) {
+      if (err.status === 409 && attempt < 20) {
+        await queueSleep(200);
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
+// stopQueue cancels the running item or asks to stop before the next item starts.
+async function stopQueue() {
+  if (!state.queueRunning) return;
+  if (state.job && state.job.state === "running") {
+    await cancelJob();
+    return;
+  }
+  const ok = await confirmDialog(t("confirm.stopTitle"), t("confirm.stopText"), t("confirm.stop"));
+  if (!ok) return;
+  state.queueStopRequested = true;
+}
+
+// startQueue runs every queued item one after another with the main progress bar.
+async function startQueue() {
+  if (state.queueRunning || state.busy) return;
+  if (!state.queue.some((it) => it.status === "queued")) return;
+  const runTotal = state.queue.filter((it) => it.status === "queued" || it.status === "running").length;
+  state.queueRunning = true;
+  state.busy = true;
+  resetJobView();
+  $("#cancelButton").disabled = false;
+  updateStartState();
+  renderQueue();
+  setStatusKey("status.running");
+  let doneCount = 0;
+  let errorCount = 0;
+  let stopped = false;
+  let index = 0;
+  try {
+    while (true) {
+      const item = state.queue.find((it) => it.status === "queued");
+      if (!item) break;
+      if (state.queueStopRequested) {
+        stopped = true;
+        break;
+      }
+      index += 1;
+      item.status = "running";
+      item.pct = 0;
+      item.error = "";
+      item.output = "";
+      state.queueActiveInfo = `${index}/${runTotal} · ${item.name}`;
+      state.job = null;
+      state.logsShown = 0;
+      $("#logPanel").innerHTML = "";
+      resetTaskLabels();
+      $("#progressTrack").classList.remove("indeterminate");
+      $("#progressLabel").textContent = `${t("tabs.queue")} ${state.queueActiveInfo} · ${t("task.preparing")}`;
+      $("#progressValue").textContent = "…";
+      setProgressFill(0);
+      renderQueue();
+
+      let job;
+      try {
+        job = await createQueueJob(item.request);
+      } catch (err) {
+        item.status = "error";
+        item.error = err.message || t("task.failed");
+        errorCount += 1;
+        renderQueue();
+        continue;
+      }
+      if (state.queueStopRequested) {
+        try {
+          await postJSON(`/api/jobs/${job.id}/cancel`, {});
+        } catch {}
+        item.status = "cancelled";
+        item.pct = 0;
+        stopped = true;
+        renderQueue();
+        break;
+      }
+      state.job = job;
+      state.logsShown = 0;
+      renderJob(job);
+      $("#revealButton").hidden = true;
+
+      let final = job;
+      let pollFails = 0;
+      let cancelSent = false;
+      while (final.state === "running") {
+        if (state.queueStopRequested && !cancelSent) {
+          cancelSent = true;
+          try {
+            await postJSON(`/api/jobs/${job.id}/cancel`, {});
+          } catch {}
+        }
+        await queueSleep(400);
+        try {
+          final = await fetchJSON(`/api/jobs/${job.id}`);
+          pollFails = 0;
+        } catch (err) {
+          // A lost job (server restart) or a long network drop must not lock
+          // the queue: mark this item as failed and move to the next one.
+          const lost = err.status === 404;
+          pollFails += 1;
+          if (lost || pollFails >= 15) {
+            final = { ...final, state: "error", error: err.message || t("task.failed") };
+            break;
+          }
+          continue;
+        }
+        state.job = final;
+        renderJob(final);
+        $("#revealButton").hidden = true;
+        const p = final.progress || {};
+        const total = p.total || final.total || 0;
+        if (total > 0) {
+          item.pct = clamp(Math.round((p.cur / total) * 100), 0, 99);
+        } else if (typeof p.pct === "number" && p.pct >= 0) {
+          item.pct = clamp(Math.round(p.pct), 0, 99);
+        }
+        updateQueueRow(item);
+      }
+      if (final.state === "done") {
+        item.status = "done";
+        item.pct = 100;
+        item.output = final.output || "";
+        if (item.output) item.outputName = basename(item.output);
+        doneCount += 1;
+        renderQueue();
+      } else if (final.state === "cancelled") {
+        item.status = "cancelled";
+        item.pct = 0;
+        stopped = true;
+        renderQueue();
+        break;
+      } else {
+        item.status = "error";
+        item.error = final.error || t("task.failed");
+        errorCount += 1;
+        renderQueue();
+      }
+    }
+  } finally {
+    state.queueRunning = false;
+    state.queueStopRequested = false;
+    state.busy = false;
+    state.queueActiveInfo = "";
+    state.job = null;
+    state.queueResult = { stopped, done: doneCount, failed: errorCount };
+    clearTimeout(state.pollTimer);
+    updateCompileOverlay(false);
+    const track = $("#progressTrack");
+    track.classList.remove("indeterminate");
+    const label = queueSummaryText(state.queueResult);
+    barRate = 0;
+    barLast = 0;
+    barPct = !stopped && doneCount > 0 ? 100 : 0;
+    track.classList.toggle("done", !stopped && errorCount === 0 && doneCount > 0);
+    setProgressFill(barPct);
+    $("#progressLabel").textContent = label;
+    $("#progressValue").textContent = "—";
+    $("#cancelButton").hidden = true;
+    $("#revealButton").hidden = true;
+    setStatusKey(stopped ? "status.ready" : errorCount > 0 ? "status.failed" : "status.done");
+    toast(label, !stopped && errorCount > 0);
+    updateStartState();
+    renderQueue();
+  }
+}
+
 function bindEvents() {
   $("#languageButton").addEventListener("click", () => {
     lang = lang === "zh" ? "en" : "zh";
@@ -2067,9 +2918,46 @@ function bindEvents() {
     }
   });
 
-  document.addEventListener("change", syncSettingsSoon, true);
-  document.addEventListener("input", syncSettingsSoon, true);
-  document.addEventListener("click", syncSettingsSoon, true);
+  $("#presetSelect").addEventListener("change", () => {
+    const name = $("#presetSelect").value;
+    if (!name) {
+      clearActivePreset();
+      return;
+    }
+    const preset = presetByName(name);
+    if (preset) applyPreset(preset);
+  });
+  $("#presetSaveButton").addEventListener("click", savePresetFlow);
+  $("#presetImportButton").addEventListener("click", importPresetFlow);
+  $("#presetExportButton").addEventListener("click", exportPresetFlow);
+  $("#presetDeleteButton").addEventListener("click", deletePresetFlow);
+  $("#presetFileInput").addEventListener("change", presetFileChosen);
+
+  $("#tabSettings").addEventListener("click", () => setInspectorTab("settings"));
+  $("#tabQueue").addEventListener("click", () => setInspectorTab("queue"));
+  for (const id of ["#tabSettings", "#tabQueue"]) {
+    $(id).addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      const next = id === "#tabSettings" ? "queue" : "settings";
+      setInspectorTab(next);
+      $(next === "queue" ? "#tabQueue" : "#tabSettings").focus();
+    });
+  }
+  $("#addQueueButton").addEventListener("click", addQueueItem);
+  $("#queueStartButton").addEventListener("click", startQueue);
+  $("#queueStopButton").addEventListener("click", stopQueue);
+  $("#queueClearButton").addEventListener("click", clearFinishedQueue);
+  $("#queueList").addEventListener("click", (event) => {
+    const btn = event.target.closest(".queue-remove");
+    if (!btn) return;
+    const row = btn.closest(".queue-item");
+    if (row) removeQueueItem(row.dataset.id);
+  });
+
+  document.addEventListener("change", onUserEdit, true);
+  document.addEventListener("input", onUserEdit, true);
+  document.addEventListener("click", onUserEdit, true);
   window.addEventListener("beforeunload", () => {
     if (!state.config || !navigator.sendBeacon) return;
     navigator.sendBeacon("/api/settings", new Blob([JSON.stringify(buildSettings())], { type: "application/json" }));

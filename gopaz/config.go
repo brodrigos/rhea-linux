@@ -64,6 +64,7 @@ type AppConfig struct {
 	PreviewDuration float64  `json:"previewDuration"`
 	Port            int      `json:"port"`
 	State           AppState `json:"state"`
+	Presets         []Preset `json:"presets,omitempty"`
 }
 
 var appCfgMu sync.Mutex

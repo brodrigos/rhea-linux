@@ -78,13 +78,14 @@ type defaultsInfo struct {
 }
 
 type configResponse struct {
-	Models    []modelInfo    `json:"models"`
-	Encoders  []encoderInfo  `json:"encoders"`
-	Providers []providerInfo `json:"providers"`
-	GPUs      []deviceInfo   `json:"gpus"`
-	Version   string         `json:"version"`
-	App       AppConfig      `json:"app"`
-	Defaults  defaultsInfo   `json:"defaults"`
+	Models        []modelInfo    `json:"models"`
+	Encoders      []encoderInfo  `json:"encoders"`
+	Providers     []providerInfo `json:"providers"`
+	GPUs          []deviceInfo   `json:"gpus"`
+	Version       string         `json:"version"`
+	App           AppConfig      `json:"app"`
+	Defaults      defaultsInfo   `json:"defaults"`
+	NativeDialogs bool           `json:"nativeDialogs"`
 }
 
 type pathRequest struct {
@@ -225,6 +226,10 @@ func newMux() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/config", handleConfig)
 	mux.HandleFunc("/api/settings", handleSettings)
+	mux.HandleFunc("/api/presets/save", handlePresetSave)
+	mux.HandleFunc("/api/presets/delete", handlePresetDelete)
+	mux.HandleFunc("/api/presets/export", handlePresetExport)
+	mux.HandleFunc("/api/presets/import", handlePresetImport)
 	mux.HandleFunc("/api/probe", handleProbe)
 	mux.HandleFunc("/api/pick/file", handlePickFile)
 	mux.HandleFunc("/api/pick/folder", handlePickFolder)
@@ -276,6 +281,7 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 	var out configResponse
 	out.Version = version
 	out.App = loadAppConfig()
+	out.NativeDialogs = nativeDialogsAvailable()
 	modelDir := resolveModelDir()
 	for _, key := range ModelKeys() {
 		m := ModelRegistry()[key]

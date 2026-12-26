@@ -37,6 +37,7 @@ The code is split by responsibility rather than by feature. Model contract, infe
 | Layer | Files | Responsibility |
 |---|---|---|
 | CLI and jobs | `main.go`, `serve.go`, `jobs.go` | Command parsing, Web server, one active job |
+| Presets | `presets.go` | Named setting snapshots, JSON import and export, name conflicts |
 | Pipelines | `upscale.go`, `interpolate.go`, `interp_worker.go` | Window assembly, frame loop, output |
 | Model runtime | `model.go`, `tz.go`, `onnxpatch.go`, `runner.go`, `tiling.go`, `enhance_plan.go` | Registry, container, graph patches, sessions, tile plans |
 | ORT binding | `ort.go`, `offsets.go`, `ortinit.go`, `provider.go` | C ABI, runtime discovery, providers |
@@ -393,6 +394,12 @@ Preview processes a short source range at the current playback position. Duratio
 `state` stores language, model, per-model parameters, backend and device, encoding and audio, advanced options, output directory, file name and log panel open state. The Web client debounces `POST /api/settings` by 700 ms and uses `sendBeacon` on page close. `/api/config` returns `app` for startup restore.
 
 `params` is the current model's parameter copy; `modelParams` stores parameters per model. Loading an old config migrates `params` into the current model. `saveState=false` disables writes; `restoreVideo` reloads the last video; `--port` overrides the config port.
+
+`presets` in `config.json` stores named `PresetSettings`: model, scale, width, height, factor, sensitivity, auto, model params in GUI units (-100..100), encoder, container, quality, rate control, bitrate, fps, VMAF target, AV1 preset, QP, audio codec and bitrate, keepColor, scene threshold, frame range, threads, workers, VRAM limits, overlap, instances and RDT. Input, output folder, filename, provider, device, GPU and UI-only fields are excluded. `presets.go` normalizes every value on save and import: an unknown model is an error, out-of-range values are clamped or reset to defaults, an unknown encoder becomes the default encoder and an interpolation factor outside the GUI list (2, 3, 4, 6, 8, 10, 12, 16) falls back to 2x. Exported files use `{"format":"gopaz-preset","version":1,"presets":[{name, settings}]}`; import also accepts a bare `{name, settings}` preset or an array. A name that already exists is kept and the imported copy is renamed `Name (2)`, `Name (3)`; saving under another existing preset's name asks for confirmation and then replaces it.
+
+Endpoints: `POST /api/presets/save {name, settings}` returns `{preset, presets}`; `POST /api/presets/delete {name}` returns `{presets}`; `POST /api/presets/export {name}` opens a native GTK save dialog (desktop window) and returns `{path}` or `{cancelled:true}`; `POST /api/presets/import` reads a native GTK open dialog, or accepts `{content}` with the file text. `/api/config` reports `nativeDialogs`; when it is false (plain Web UI or Windows), the client imports through a hidden file input and exports by downloading the JSON file. Editing a setting manually clears the active preset; choosing a preset applies its settings without touching the input video, output location or compute device.
+
+The processing queue is client-side. **Add queue** in the footer stores a snapshot of the current job request (input, output folder and name, model, parameters, encoder, audio, compute device) after `POST /api/preview-output` validates it and names the expected output file. The Queue tab of the inspector runs queued items one after another with `POST /api/jobs` and polls `GET /api/jobs/{id}`; the taskbar progress, logs and compile overlay show the active item with a `Queue i/n · file` prefix. A failed or invalid item is marked `error` and the next one runs. Cancelling the active job marks that item `cancelled` and stops the loop, leaving remaining items `queued` so **Start queue** resumes; finished items can be removed or cleared. The queue exists only in the page session and is not written to `config.json`.
 
 Failure policy:
 

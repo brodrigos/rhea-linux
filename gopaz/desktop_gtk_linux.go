@@ -92,36 +92,66 @@ int gopaz_run_window(const char *url, const char *icon_path) {
 	return 0;
 }
 
+// GopazPick modes.
+#define GOPAZ_PICK_VIDEO 0
+#define GOPAZ_PICK_FOLDER 1
+#define GOPAZ_PICK_PRESET_OPEN 2
+#define GOPAZ_PICK_PRESET_SAVE 3
+
 typedef struct {
-	int folder;
+	int mode;
 	int done;
 	char *path;
+	const char *suggest;
 	GtkWidget *parent;
 } GopazPick;
 
+static void gopaz_add_filter(GtkWidget *dlg, const char *name, const char *const *patterns) {
+	GtkFileFilter *filter = gtk_file_filter_new();
+	gtk_file_filter_set_name(filter, name);
+	for (int i = 0; patterns[i]; i++) {
+		gtk_file_filter_add_pattern(filter, patterns[i]);
+	}
+	gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dlg), filter);
+}
+
 static gboolean gopaz_pick_idle(gpointer data) {
 	GopazPick *req = (GopazPick *)data;
-	const char *title = req->folder ? "Select output folder" : "Select video";
-	GtkFileChooserAction action = req->folder ? GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER
-	                                          : GTK_FILE_CHOOSER_ACTION_OPEN;
+	static const char *allPatterns[] = {"*", NULL};
+	static const char *jsonPatterns[] = {"*.json", "*.JSON", NULL};
+	static const char *videoPatterns[] = {
+		"*.mp4", "*.mkv", "*.mov", "*.avi", "*.webm", "*.m4v", "*.ts", "*.m2ts",
+		"*.mts", "*.mxf", "*.wmv", "*.flv", "*.mpg", "*.mpeg", "*.3gp", "*.ogv", NULL};
+	const char *title = "Select video";
+	const char *accept = "_Open";
+	GtkFileChooserAction action = GTK_FILE_CHOOSER_ACTION_OPEN;
+	if (req->mode == GOPAZ_PICK_FOLDER) {
+		title = "Select output folder";
+		accept = "_Select";
+		action = GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER;
+	} else if (req->mode == GOPAZ_PICK_PRESET_OPEN) {
+		title = "Import preset";
+	} else if (req->mode == GOPAZ_PICK_PRESET_SAVE) {
+		title = "Export preset";
+		accept = "_Save";
+		action = GTK_FILE_CHOOSER_ACTION_SAVE;
+	}
 	GtkWidget *dlg = gtk_file_chooser_dialog_new(title, GTK_WINDOW(req->parent), action,
 	                                             "_Cancel", GTK_RESPONSE_CANCEL,
-	                                             req->folder ? "_Select" : "_Open", GTK_RESPONSE_ACCEPT,
+	                                             accept, GTK_RESPONSE_ACCEPT,
 	                                             NULL);
-	if (!req->folder) {
-		GtkFileFilter *videos = gtk_file_filter_new();
-		gtk_file_filter_set_name(videos, "Video files");
-		static const char *patterns[] = {
-			"*.mp4", "*.mkv", "*.mov", "*.avi", "*.webm", "*.m4v", "*.ts", "*.m2ts",
-			"*.mts", "*.mxf", "*.wmv", "*.flv", "*.mpg", "*.mpeg", "*.3gp", "*.ogv", NULL};
-		for (int i = 0; patterns[i]; i++) {
-			gtk_file_filter_add_pattern(videos, patterns[i]);
+	if (req->mode == GOPAZ_PICK_VIDEO) {
+		gopaz_add_filter(dlg, "Video files", videoPatterns);
+		gopaz_add_filter(dlg, "All files", allPatterns);
+	} else if (req->mode == GOPAZ_PICK_PRESET_OPEN || req->mode == GOPAZ_PICK_PRESET_SAVE) {
+		gopaz_add_filter(dlg, "Gopaz presets (*.json)", jsonPatterns);
+		gopaz_add_filter(dlg, "All files", allPatterns);
+	}
+	if (req->mode == GOPAZ_PICK_PRESET_SAVE) {
+		gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dlg), TRUE);
+		if (req->suggest && req->suggest[0]) {
+			gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dlg), req->suggest);
 		}
-		gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dlg), videos);
-		GtkFileFilter *all = gtk_file_filter_new();
-		gtk_file_filter_set_name(all, "All files");
-		gtk_file_filter_add_pattern(all, "*");
-		gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(dlg), all);
 	}
 	if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_ACCEPT) {
 		req->path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dlg));
@@ -131,11 +161,12 @@ static gboolean gopaz_pick_idle(gpointer data) {
 	return G_SOURCE_REMOVE;
 }
 
-int gopaz_pick_file(int folder, char *out, int outlen) {
+static int gopaz_pick_dialog(int mode, const char *suggest, char *out, int outlen) {
 	GopazPick req;
-	req.folder = folder;
+	req.mode = mode;
 	req.done = 0;
 	req.path = NULL;
+	req.suggest = suggest;
 	req.parent = gopaz_window;
 	g_idle_add(gopaz_pick_idle, &req);
 	while (!g_atomic_int_get(&req.done)) {
@@ -149,6 +180,14 @@ int gopaz_pick_file(int folder, char *out, int outlen) {
 	}
 	g_free(req.path);
 	return 1;
+}
+
+int gopaz_pick_file(int folder, char *out, int outlen) {
+	return gopaz_pick_dialog(folder ? GOPAZ_PICK_FOLDER : GOPAZ_PICK_VIDEO, NULL, out, outlen);
+}
+
+int gopaz_pick_preset(int save, const char *suggest, char *out, int outlen) {
+	return gopaz_pick_dialog(save ? GOPAZ_PICK_PRESET_SAVE : GOPAZ_PICK_PRESET_OPEN, suggest, out, outlen);
 }
 */
 import "C"
@@ -219,14 +258,34 @@ func closeDesktopWindow() {
 func pickVideoFile() (string, error)    { return pickDesktopPath(false) }
 func pickOutputFolder() (string, error) { return pickDesktopPath(true) }
 
-// pickDesktopPath opens a native GTK file chooser on the main loop thread.
-func pickDesktopPath(folder bool) (string, error) {
+// nativeDialogsAvailable reports whether the native GTK dialogs can open.
+func nativeDialogsAvailable() bool { return desktopWindowActive.Load() }
+
+// pickPresetFile opens a native GTK open dialog filtered to preset files.
+func pickPresetFile() (string, error) { return pickDesktopPreset(false, "") }
+
+// pickPresetSave opens a native GTK save dialog for a preset file.
+func pickPresetSave(defaultName string) (string, error) {
+	return pickDesktopPreset(true, defaultName)
+}
+
+// desktopPathBuffer returns the shared path buffer for a GTK dialog.
+func desktopPathBuffer() (*C.char, error) {
 	if !desktopWindowActive.Load() {
-		return "", errors.New("file picker is only available in the desktop window; enter the path manually")
+		return nil, errors.New("file picker is only available in the desktop window; enter the path manually")
 	}
 	buf := (*C.char)(C.malloc(4096))
 	if buf == nil {
-		return "", errors.New("out of memory")
+		return nil, errors.New("out of memory")
+	}
+	return buf, nil
+}
+
+// pickDesktopPath opens a native GTK file chooser on the main loop thread.
+func pickDesktopPath(folder bool) (string, error) {
+	buf, err := desktopPathBuffer()
+	if err != nil {
+		return "", err
 	}
 	defer C.free(unsafe.Pointer(buf))
 	flag := C.int(0)
@@ -234,6 +293,25 @@ func pickDesktopPath(folder bool) (string, error) {
 		flag = 1
 	}
 	if C.gopaz_pick_file(flag, buf, 4096) == 0 {
+		return "", errors.New("cancelled")
+	}
+	return C.GoString(buf), nil
+}
+
+// pickDesktopPreset opens a native GTK preset open or save dialog on the main loop thread.
+func pickDesktopPreset(save bool, defaultName string) (string, error) {
+	buf, err := desktopPathBuffer()
+	if err != nil {
+		return "", err
+	}
+	defer C.free(unsafe.Pointer(buf))
+	cname := C.CString(defaultName)
+	defer C.free(unsafe.Pointer(cname))
+	flag := C.int(0)
+	if save {
+		flag = 1
+	}
+	if C.gopaz_pick_preset(flag, cname, buf, 4096) == 0 {
 		return "", errors.New("cancelled")
 	}
 	return C.GoString(buf), nil
