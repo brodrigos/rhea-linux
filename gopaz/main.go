@@ -12,7 +12,7 @@ import (
 )
 
 // version is the CLI version.
-const version = "v0.3.6"
+const version = "v0.3.7"
 
 // globalFlagAction classifies global help and version flags anywhere in the CLI args.
 func globalFlagAction(args []string) string {
