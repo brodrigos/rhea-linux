@@ -8,7 +8,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="$(sed -n 's/^const version = "\(.*\)"/\1/p' "$ROOT/gopaz/main.go")"
-[ -n "$VERSION" ] || VERSION="v0.3.9"
+[ -n "$VERSION" ] || VERSION="v0.3.10"
 DIST="${DIST:-$ROOT/dist}"
 CACHE="$DIST/.cache"
 APPDIR="$DIST/Gopaz-${VERSION}-x86_64.AppDir"
